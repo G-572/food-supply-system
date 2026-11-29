@@ -7,6 +7,7 @@ import com.foodsupply.common.BizException;
 import com.foodsupply.common.PageResult;
 import com.foodsupply.module.order.entity.PurchaseOrder;
 import com.foodsupply.module.order.entity.PurchaseOrderItem;
+import com.foodsupply.module.order.enums.OrderStatus;
 import com.foodsupply.module.order.mapper.PurchaseOrderItemMapper;
 import com.foodsupply.module.order.mapper.PurchaseOrderMapper;
 import com.foodsupply.module.order.vo.OrderItemVO;
@@ -18,8 +19,10 @@ import com.foodsupply.module.supplier.mapper.SupplierMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
@@ -82,12 +85,75 @@ public class OrderService {
     }
 
     public OrderVO get(Long id, Long currentUserId, Long currentSupplierId, boolean admin) {
+        PurchaseOrder order = requireOrder(id);
+        assertVisible(order, currentUserId, currentSupplierId, admin);
+        return toVOList(List.of(order), true).get(0);
+    }
+
+    // 以下是第一批状态推进。两件事分开校验：能不能操作这张单（归属），
+    // 以及当前状态能不能走到目标状态（白名单）。
+
+    /** 供货商接单 */
+    @Transactional
+    public void confirm(Long id, Long currentSupplierId) {
+        PurchaseOrder order = requireOwnOrder(id, currentSupplierId);
+        assertCanMove(order, OrderStatus.CONFIRMED);
+
+        orderMapper.update(null, Wrappers.<PurchaseOrder>lambdaUpdate()
+                .eq(PurchaseOrder::getId, id)
+                .set(PurchaseOrder::getStatus, OrderStatus.CONFIRMED.name())
+                .set(PurchaseOrder::getConfirmedAt, LocalDateTime.now()));
+        log.info("子单接单: orderNo={}", order.getOrderNo());
+    }
+
+    /** 供货商驳回。单据到此为止，还想买得另建计划 */
+    @Transactional
+    public void reject(Long id, Long currentSupplierId) {
+        PurchaseOrder order = requireOwnOrder(id, currentSupplierId);
+        assertCanMove(order, OrderStatus.REJECTED);
+
+        orderMapper.update(null, Wrappers.<PurchaseOrder>lambdaUpdate()
+                .eq(PurchaseOrder::getId, id)
+                .set(PurchaseOrder::getStatus, OrderStatus.REJECTED.name()));
+        log.info("子单驳回: orderNo={}", order.getOrderNo());
+    }
+
+    /** 取消。采购员只能取消自己计划下的单，管理员不限 */
+    @Transactional
+    public void cancel(Long id, Long currentUserId, boolean admin) {
+        PurchaseOrder order = requireOrder(id);
+        assertPurchaserScope(order, currentUserId, admin);
+        assertCanMove(order, OrderStatus.CANCELLED);
+
+        orderMapper.update(null, Wrappers.<PurchaseOrder>lambdaUpdate()
+                .eq(PurchaseOrder::getId, id)
+                .set(PurchaseOrder::getStatus, OrderStatus.CANCELLED.name()));
+        log.info("子单取消: orderNo={}", order.getOrderNo());
+    }
+
+    private PurchaseOrder requireOrder(Long id) {
         PurchaseOrder order = orderMapper.selectById(id);
         if (order == null) {
             throw BizException.notFound("订单不存在");
         }
-        assertVisible(order, currentUserId, currentSupplierId, admin);
-        return toVOList(List.of(order), true).get(0);
+        return order;
+    }
+
+    /** 供货商动单前必查：单子得存在，而且得是自家的 */
+    private PurchaseOrder requireOwnOrder(Long id, Long currentSupplierId) {
+        PurchaseOrder order = requireOrder(id);
+        if (currentSupplierId == null || !currentSupplierId.equals(order.getSupplierId())) {
+            throw BizException.forbidden("只能操作自己名下的订单");
+        }
+        return order;
+    }
+
+    private void assertCanMove(PurchaseOrder order, OrderStatus target) {
+        OrderStatus current = OrderStatus.of(order.getStatus());
+        if (!current.canMoveTo(target)) {
+            throw BizException.conflict("订单当前状态是「" + current.getLabel()
+                    + "」，不能变更为「" + target.getLabel() + "」");
+        }
     }
 
     /**
@@ -102,12 +168,17 @@ public class OrderService {
             }
             return;
         }
+        assertPurchaserScope(order, currentUserId, admin);
+    }
+
+    /** 采购员的范围：子单所属计划的采购员必须是本人 */
+    private void assertPurchaserScope(PurchaseOrder order, Long currentUserId, boolean admin) {
         if (admin) {
             return;
         }
         PurchasePlan plan = planMapper.selectById(order.getPlanId());
         if (plan == null || !currentUserId.equals(plan.getPurchaserId())) {
-            throw BizException.forbidden("只能查看自己计划下的订单");
+            throw BizException.forbidden("只能访问自己计划下的订单");
         }
     }
 

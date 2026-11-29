@@ -9,6 +9,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -46,5 +47,26 @@ public class OrderController {
     public Result<OrderVO> detail(@PathVariable Long id) {
         return Result.ok(orderService.get(id, currentUser.id(),
                 currentUser.supplierId(), currentUser.hasAuthority(ADMIN_MARK)));
+    }
+
+    @PostMapping("/{id}/confirm")
+    @PreAuthorize("hasAuthority('order:confirm')")
+    public Result<Void> confirm(@PathVariable Long id) {
+        orderService.confirm(id, currentUser.supplierId());
+        return Result.ok("已接单", null);
+    }
+
+    @PostMapping("/{id}/reject")
+    @PreAuthorize("hasAuthority('order:reject')")
+    public Result<Void> reject(@PathVariable Long id) {
+        orderService.reject(id, currentUser.supplierId());
+        return Result.ok("已驳回", null);
+    }
+
+    @PostMapping("/{id}/cancel")
+    @PreAuthorize("hasAuthority('order:cancel')")
+    public Result<Void> cancel(@PathVariable Long id) {
+        orderService.cancel(id, currentUser.id(), currentUser.hasAuthority(ADMIN_MARK));
+        return Result.ok("已取消", null);
     }
 }

@@ -42,7 +42,9 @@ public class SecurityConfig {
                 .formLogin(AbstractHttpConfigurer::disable)
                 .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
-                        .requestMatchers("/api/auth/login", "/api/auth/register", "/api/health").permitAll()
+                        // 接口文档的三个入口也必须放行，否则打开 swagger-ui 是 401
+                        .requestMatchers("/api/auth/login", "/api/auth/register", "/api/health",
+                                "/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs/**").permitAll()
                         .anyRequest().authenticated())
                 // 过滤器用 new 出来的实例，不注册成 Bean，否则 Servlet 容器会把它再挂一遍
                 .addFilterBefore(new JwtAuthenticationFilter(tokenProvider, userMapper),

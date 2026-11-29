@@ -23,6 +23,15 @@ logging:
   level:
     com.foodsupply: debug
 
+# 接口文档：/swagger-ui.html
+springdoc:
+  swagger-ui:
+    path: /swagger-ui.html
+    tags-sorter: alpha
+    operations-sorter: method
+  api-docs:
+    path: /v3/api-docs
+
 app:
   jwt:
     # 密钥放 application-local.yml，不提交

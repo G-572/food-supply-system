@@ -13,6 +13,7 @@ import com.foodsupply.security.CurrentUser;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -74,5 +75,12 @@ public class UserController {
     public Result<Void> assignRoles(@PathVariable Long id, @Valid @RequestBody UserRolesRequest request) {
         userService.assignRoles(id, request);
         return Result.ok("角色已更新", null);
+    }
+
+    @DeleteMapping("/{id}")
+    @PreAuthorize("hasAuthority('user:delete')")
+    public Result<Void> delete(@PathVariable Long id) {
+        userService.delete(id, currentUser.id());
+        return Result.ok("已删除", null);
     }
 }

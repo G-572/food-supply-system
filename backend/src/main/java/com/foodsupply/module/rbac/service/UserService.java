@@ -172,6 +172,35 @@ public class UserService {
         log.info("注册申请已通过: id={}, 角色={}", id, roleCode);
     }
 
+    /**
+     * 删账号。这里不做物理删除了事，先过三道检查：
+     * 不能删自己、不能删掉最后一个管理员、名下有采购计划就不让删。
+     * 有计划说明这个人在业务数据里留过痕，硬删会把计划变成孤儿，
+     * 那种情况应该停用而不是删除。
+     */
+    @Transactional
+    public void delete(Long id, Long operatorId) {
+        SysUser user = requireUser(id);
+        if (id.equals(operatorId)) {
+            throw BizException.badRequest("不能删除自己的账号");
+        }
+
+        boolean isAdmin = userMapper.selectRoleCodes(id).contains(ROLE_ADMIN);
+        if (isAdmin && userMapper.countUsersByRoleCode(ROLE_ADMIN) <= 1) {
+            throw BizException.conflict("系统至少要保留一个管理员");
+        }
+
+        long plans = userMapper.countPlans(id);
+        if (plans > 0) {
+            throw BizException.conflict("该账号名下有 " + plans + " 张采购计划，建议改用停用");
+        }
+
+        // 先清角色关联再删主表，顺序反了会撞外键
+        userRoleMapper.delete(Wrappers.<SysUserRole>lambdaQuery().eq(SysUserRole::getUserId, id));
+        userMapper.deleteById(id);
+        log.info("删除账号: id={}, username={}", id, user.getUsername());
+    }
+
     /** 全量覆盖用户角色。权限每次请求实时查库，所以改完立即生效，不用清缓存 */
     @Transactional
     public void assignRoles(Long id, UserRolesRequest request) {

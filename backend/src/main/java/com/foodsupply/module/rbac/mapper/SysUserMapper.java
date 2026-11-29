@@ -30,4 +30,20 @@ public interface SysUserMapper extends BaseMapper<SysUser> {
             WHERE ur.user_id = #{userId}
             """)
     List<String> selectRoleCodes(@Param("userId") Long userId);
+
+    /**
+     * 持有某个角色的账号数。删账号前用它判断是不是最后一个管理员，
+     * 系统里至少要留一个能管人的。
+     */
+    @Select("""
+            SELECT COUNT(DISTINCT ur.user_id)
+            FROM sys_user_role ur
+            JOIN sys_role r ON r.id = ur.role_id
+            WHERE r.role_code = #{roleCode}
+            """)
+    long countUsersByRoleCode(@Param("roleCode") String roleCode);
+
+    /** 名下还有采购计划就不能删，计划表有 purchaser_id 外键 */
+    @Select("SELECT COUNT(*) FROM purchase_plan WHERE purchaser_id = #{userId}")
+    long countPlans(@Param("userId") Long userId);
 }

@@ -125,6 +125,13 @@
                         <goals>
                             <goal>prepare-agent</goal>
                         </goals>
+                        <configuration>
+                            <excludes>
+                                <!-- JSqlParser 是插件生成的类，方法体超出字节码上限，
+                                     JaCoCo 插桩会刷 MethodTooLarge，跳过它 -->
+                                <exclude>net.sf.jsqlparser.*</exclude>
+                            </excludes>
+                        </configuration>
                     </execution>
                     <execution>
                         <id>report</id>

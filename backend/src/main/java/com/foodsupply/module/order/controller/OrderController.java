@@ -2,14 +2,17 @@ package com.foodsupply.module.order.controller;
 
 import com.foodsupply.common.PageResult;
 import com.foodsupply.common.Result;
+import com.foodsupply.module.order.dto.NotDeliveredRequest;
 import com.foodsupply.module.order.service.OrderService;
 import com.foodsupply.module.order.vo.OrderVO;
 import com.foodsupply.security.CurrentUser;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -68,5 +71,28 @@ public class OrderController {
     public Result<Void> cancel(@PathVariable Long id) {
         orderService.cancel(id, currentUser.id(), currentUser.hasAuthority(ADMIN_MARK));
         return Result.ok("已取消", null);
+    }
+
+    @PostMapping("/{id}/deliver")
+    @PreAuthorize("hasAuthority('order:deliver')")
+    public Result<Void> deliver(@PathVariable Long id) {
+        orderService.deliver(id, currentUser.supplierId());
+        return Result.ok("已标记送达", null);
+    }
+
+    /** 收货会累加商品库存，所以放在事务里，和状态变更一起提交 */
+    @PostMapping("/{id}/receive")
+    @PreAuthorize("hasAuthority('order:receive')")
+    public Result<Void> receive(@PathVariable Long id) {
+        orderService.receive(id, currentUser.id(), currentUser.hasAuthority(ADMIN_MARK));
+        return Result.ok("已确认收货", null);
+    }
+
+    @PostMapping("/{id}/not-delivered")
+    @PreAuthorize("hasAuthority('order:not-delivered')")
+    public Result<Void> notDelivered(@PathVariable Long id,
+                                     @Valid @RequestBody NotDeliveredRequest request) {
+        orderService.notDelivered(id, request, currentUser.id(), currentUser.hasAuthority(ADMIN_MARK));
+        return Result.ok("已标记未送达", null);
     }
 }

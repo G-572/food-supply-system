@@ -5,6 +5,7 @@ import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.foodsupply.common.BizException;
 import com.foodsupply.common.PageResult;
+import com.foodsupply.module.order.dto.NotDeliveredRequest;
 import com.foodsupply.module.order.entity.PurchaseOrder;
 import com.foodsupply.module.order.entity.PurchaseOrderItem;
 import com.foodsupply.module.order.enums.OrderStatus;
@@ -14,6 +15,7 @@ import com.foodsupply.module.order.vo.OrderItemVO;
 import com.foodsupply.module.order.vo.OrderVO;
 import com.foodsupply.module.plan.entity.PurchasePlan;
 import com.foodsupply.module.plan.mapper.PurchasePlanMapper;
+import com.foodsupply.module.product.mapper.ProductMapper;
 import com.foodsupply.module.supplier.entity.Supplier;
 import com.foodsupply.module.supplier.mapper.SupplierMapper;
 import lombok.RequiredArgsConstructor;
@@ -42,6 +44,7 @@ public class OrderService {
     private final PurchaseOrderItemMapper orderItemMapper;
     private final PurchasePlanMapper planMapper;
     private final SupplierMapper supplierMapper;
+    private final ProductMapper productMapper;
 
     public PageResult<OrderVO> page(int pageNum, int pageSize, String status, Long supplierId,
                                     String planNo, Long currentUserId, Long currentSupplierId,
@@ -129,6 +132,56 @@ public class OrderService {
                 .eq(PurchaseOrder::getId, id)
                 .set(PurchaseOrder::getStatus, OrderStatus.CANCELLED.name()));
         log.info("子单取消: orderNo={}", order.getOrderNo());
+    }
+
+    /** 供货商标记已送达 */
+    @Transactional
+    public void deliver(Long id, Long currentSupplierId) {
+        PurchaseOrder order = requireOwnOrder(id, currentSupplierId);
+        assertCanMove(order, OrderStatus.DELIVERED);
+
+        orderMapper.update(null, Wrappers.<PurchaseOrder>lambdaUpdate()
+                .eq(PurchaseOrder::getId, id)
+                .set(PurchaseOrder::getStatus, OrderStatus.DELIVERED.name())
+                .set(PurchaseOrder::getDeliveredAt, LocalDateTime.now()));
+        log.info("子单已送达: orderNo={}", order.getOrderNo());
+    }
+
+    /**
+     * 采购员确认收货。除了改状态，还要把明细数量累加回商品库存——
+     * 这一步跨了模块，所以和状态变更放在同一个事务里，要么都成要么都不成。
+     */
+    @Transactional
+    public void receive(Long id, Long currentUserId, boolean admin) {
+        PurchaseOrder order = requireOrder(id);
+        assertPurchaserScope(order, currentUserId, admin);
+        assertCanMove(order, OrderStatus.RECEIVED);
+
+        orderMapper.update(null, Wrappers.<PurchaseOrder>lambdaUpdate()
+                .eq(PurchaseOrder::getId, id)
+                .set(PurchaseOrder::getStatus, OrderStatus.RECEIVED.name())
+                .set(PurchaseOrder::getReceivedAt, LocalDateTime.now()));
+
+        // 白名单保证了 RECEIVED 只能从 DELIVERED 来、且是终态，所以这段只可能执行一次
+        List<PurchaseOrderItem> items = loadItems(order.getId());
+        for (PurchaseOrderItem item : items) {
+            productMapper.increaseStock(item.getProductId(), item.getQuantity());
+        }
+        log.info("子单已收货: orderNo={}, 累加 {} 行库存", order.getOrderNo(), items.size());
+    }
+
+    /** 采购员标记未送达，原因必填，之后拿去跟供货商对账 */
+    @Transactional
+    public void notDelivered(Long id, NotDeliveredRequest request, Long currentUserId, boolean admin) {
+        PurchaseOrder order = requireOrder(id);
+        assertPurchaserScope(order, currentUserId, admin);
+        assertCanMove(order, OrderStatus.NOT_DELIVERED);
+
+        orderMapper.update(null, Wrappers.<PurchaseOrder>lambdaUpdate()
+                .eq(PurchaseOrder::getId, id)
+                .set(PurchaseOrder::getStatus, OrderStatus.NOT_DELIVERED.name())
+                .set(PurchaseOrder::getNotDeliveredReason, request.getReason().trim()));
+        log.info("子单标记未送达: orderNo={}, 原因={}", order.getOrderNo(), request.getReason());
     }
 
     private PurchaseOrder requireOrder(Long id) {
@@ -233,12 +286,15 @@ public class OrderService {
         }).toList();
     }
 
+    private List<PurchaseOrderItem> loadItems(Long orderId) {
+        return orderItemMapper.selectList(Wrappers.<PurchaseOrderItem>lambdaQuery()
+                .eq(PurchaseOrderItem::getOrderId, orderId)
+                .orderByAsc(PurchaseOrderItem::getId));
+    }
+
     /** 明细读的全是快照字段，不碰商品表 */
     private List<OrderItemVO> itemsOf(Long orderId) {
-        return orderItemMapper.selectList(Wrappers.<PurchaseOrderItem>lambdaQuery()
-                        .eq(PurchaseOrderItem::getOrderId, orderId)
-                        .orderByAsc(PurchaseOrderItem::getId))
-                .stream().map(item -> {
+        return loadItems(orderId).stream().map(item -> {
                     OrderItemVO vo = new OrderItemVO();
                     vo.setId(item.getId());
                     vo.setProductId(item.getProductId());

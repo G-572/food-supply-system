@@ -157,12 +157,18 @@ public class OrderService {
         assertPurchaserScope(order, currentUserId, admin);
         assertCanMove(order, OrderStatus.RECEIVED);
 
-        orderMapper.update(null, Wrappers.<PurchaseOrder>lambdaUpdate()
+        // 上面 assertCanMove 是先读后判，两个请求同时进来会都读到 DELIVERED、都能过。
+        // 真正卡住重复执行的是这里：把旧状态写进 where，只有第一个 update 能改到行，
+        // 第二个影响行数为 0，抛出去回滚，后面的库存累加自然轮不到它。
+        int affected = orderMapper.update(null, Wrappers.<PurchaseOrder>lambdaUpdate()
                 .eq(PurchaseOrder::getId, id)
+                .eq(PurchaseOrder::getStatus, OrderStatus.DELIVERED.name())
                 .set(PurchaseOrder::getStatus, OrderStatus.RECEIVED.name())
                 .set(PurchaseOrder::getReceivedAt, LocalDateTime.now()));
+        if (affected == 0) {
+            throw BizException.conflict("订单已被处理，请刷新后重试");
+        }
 
-        // 白名单保证了 RECEIVED 只能从 DELIVERED 来、且是终态，所以这段只可能执行一次
         List<PurchaseOrderItem> items = loadItems(order.getId());
         for (PurchaseOrderItem item : items) {
             productMapper.increaseStock(item.getProductId(), item.getQuantity());

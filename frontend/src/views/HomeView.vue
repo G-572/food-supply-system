@@ -26,6 +26,7 @@
 
 <script setup>
 import { onMounted, ref } from 'vue'
+import request from '../api/request'
 
 const health = ref({})
 const error = ref('')
@@ -35,15 +36,9 @@ async function check() {
   loading.value = true
   error.value = ''
   try {
-    const response = await fetch('/api/health')
-    const body = await response.json()
-    if (body.code === 200) {
-      health.value = body.data
-    } else {
-      error.value = body.message || '接口返回异常'
-    }
+    health.value = await request.get('/health')
   } catch (e) {
-    error.value = '连不上后端，确认服务是否跑在 8080'
+    error.value = '接口没通，确认后端是否跑在 8080'
   } finally {
     loading.value = false
   }

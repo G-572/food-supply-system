@@ -17,6 +17,7 @@ import com.foodsupply.module.rbac.mapper.SysRoleMapper;
 import com.foodsupply.module.rbac.mapper.SysUserMapper;
 import com.foodsupply.module.rbac.mapper.SysUserRoleMapper;
 import com.foodsupply.module.rbac.vo.UserVO;
+import com.foodsupply.module.supplier.mapper.SupplierMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -46,6 +47,7 @@ public class UserService {
     private final SysUserMapper userMapper;
     private final SysRoleMapper roleMapper;
     private final SysUserRoleMapper userRoleMapper;
+    private final SupplierMapper supplierMapper;
     private final PasswordEncoder passwordEncoder;
 
     /**
@@ -81,8 +83,11 @@ public class UserService {
             throw BizException.badRequest("管理员账号不通过接口创建");
         }
         boolean isSupplier = roles.stream().anyMatch(r -> ROLE_SUPPLIER.equals(r.getRoleCode()));
-        if (isSupplier && request.getSupplierId() == null) {
-            throw BizException.badRequest("供货商账号必须绑定一家供货商");
+        if (isSupplier) {
+            if (request.getSupplierId() == null) {
+                throw BizException.badRequest("供货商账号必须绑定一家供货商");
+            }
+            assertSupplierExists(request.getSupplierId());
         }
 
         SysUser user = new SysUser();
@@ -109,6 +114,7 @@ public class UserService {
     @Transactional
     public void update(Long id, UserUpdateRequest request) {
         SysUser user = requireUser(id);
+        assertSupplierExists(request.getSupplierId());
         user.setRealName(request.getRealName());
         user.setPhone(request.getPhone());
         user.setSupplierId(request.getSupplierId());
@@ -155,6 +161,7 @@ public class UserService {
         if (ROLE_SUPPLIER.equals(roleCode) && request.getSupplierId() == null) {
             throw BizException.badRequest("通过供货商申请时需指定绑定的供货商");
         }
+        assertSupplierExists(request.getSupplierId());
 
         // 注册时挂的是默认角色，这里全量替换成审核后的角色
         userRoleMapper.delete(Wrappers.<SysUserRole>lambdaQuery().eq(SysUserRole::getUserId, id));
@@ -215,6 +222,16 @@ public class UserService {
             userRoleMapper.insert(userRole);
         }
         log.info("用户角色已调整: id={}, roles={}", id, request.getRoleCodes());
+    }
+
+    /** 用户表里存的是 supplier_id 外键，先自己查一遍，别让数据库直接甩 500 */
+    private void assertSupplierExists(Long supplierId) {
+        if (supplierId == null) {
+            return;
+        }
+        if (supplierMapper.selectById(supplierId) == null) {
+            throw BizException.badRequest("供货商不存在");
+        }
     }
 
     private SysUser requireUser(Long id) {

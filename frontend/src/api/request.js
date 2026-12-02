@@ -26,6 +26,11 @@ request.interceptors.response.use(
   (error) => {
     if (error.response?.status === 401) {
       localStorage.removeItem('token')
+      localStorage.removeItem('user')
+      // 登录页自己的 401（账号密码错）交给提示，不刷新页面
+      if (!window.location.pathname.startsWith('/login')) {
+        window.location.href = '/login'
+      }
     }
     ElMessage.error(error.response?.data?.message || '网络异常，请稍后重试')
     return Promise.reject(error)

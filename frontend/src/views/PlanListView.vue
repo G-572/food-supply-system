@@ -1,0 +1,133 @@
+<template>
+  <el-card shadow="never">
+    <div class="toolbar">
+      <el-select
+        v-model="query.status"
+        placeholder="全部状态"
+        clearable
+        class="status-select"
+        @change="reload"
+      >
+        <el-option label="草稿" value="DRAFT" />
+        <el-option label="已发送" value="SENT" />
+      </el-select>
+
+      <el-date-picker
+        v-model="query.planDate"
+        type="date"
+        value-format="YYYY-MM-DD"
+        placeholder="计划日期"
+        clearable
+        @change="reload"
+      />
+
+      <el-button type="primary" plain @click="reload">查询</el-button>
+    </div>
+
+    <el-table v-loading="loading" :data="rows" border stripe>
+      <el-table-column prop="planNo" label="计划单号" min-width="150" />
+      <el-table-column prop="planDate" label="计划日期" width="120" />
+      <el-table-column prop="purchaserName" label="采购员" width="110" />
+      <el-table-column label="状态" width="100">
+        <template #default="{ row }">
+          <el-tag :type="row.status === 'DRAFT' ? 'info' : 'success'">
+            {{ statusText(row.status) }}
+          </el-tag>
+        </template>
+      </el-table-column>
+      <el-table-column label="金额" width="120" align="right">
+        <template #default="{ row }">￥{{ Number(row.totalAmount).toFixed(2) }}</template>
+      </el-table-column>
+      <el-table-column prop="remark" label="备注" min-width="160" show-overflow-tooltip />
+      <el-table-column label="创建时间" width="160">
+        <template #default="{ row }">{{ formatTime(row.createdAt) }}</template>
+      </el-table-column>
+    </el-table>
+
+    <div class="pager">
+      <el-pagination
+        v-model:current-page="query.pageNum"
+        v-model:page-size="query.pageSize"
+        :total="total"
+        :page-sizes="[10, 20, 50]"
+        layout="total, sizes, prev, pager, next"
+        @current-change="load"
+        @size-change="reload"
+      />
+    </div>
+  </el-card>
+</template>
+
+<script setup>
+import { onMounted, reactive, ref } from 'vue'
+import request from '../api/request'
+
+const rows = ref([])
+const total = ref(0)
+const loading = ref(false)
+
+const query = reactive({
+  pageNum: 1,
+  pageSize: 10,
+  status: '',
+  planDate: ''
+})
+
+const STATUS_TEXT = {
+  DRAFT: '草稿',
+  SENT: '已发送'
+}
+
+function statusText(status) {
+  return STATUS_TEXT[status] || status
+}
+
+function formatTime(value) {
+  return value ? value.replace('T', ' ').slice(0, 16) : ''
+}
+
+async function load() {
+  loading.value = true
+  try {
+    const data = await request.get('/plans', {
+      params: {
+        pageNum: query.pageNum,
+        pageSize: query.pageSize,
+        status: query.status || undefined,
+        planDate: query.planDate || undefined
+      }
+    })
+    rows.value = data.records
+    total.value = data.total
+  } catch (e) {
+    // 失败原因由请求拦截器统一提示
+  } finally {
+    loading.value = false
+  }
+}
+
+function reload() {
+  query.pageNum = 1
+  load()
+}
+
+onMounted(load)
+</script>
+
+<style scoped>
+.toolbar {
+  display: flex;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.status-select {
+  width: 140px;
+}
+
+.pager {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 16px;
+}
+</style>

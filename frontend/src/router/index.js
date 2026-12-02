@@ -12,6 +12,11 @@ const routes = [
     component: () => import('../views/RegisterView.vue')
   },
   {
+    path: '/plans',
+    name: 'plans',
+    component: () => import('../views/PlanListView.vue')
+  },
+  {
     path: '/',
     name: 'home',
     component: () => import('../views/HomeView.vue')

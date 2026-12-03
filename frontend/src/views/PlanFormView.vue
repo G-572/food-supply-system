@@ -70,7 +70,9 @@
       <span class="total">合计：<b>￥{{ money(totalAmount) }}</b></span>
       <div>
         <el-button @click="router.back()">返回</el-button>
-        <el-button type="primary" :loading="saving" @click="save">保存草稿</el-button>
+        <el-button type="primary" :loading="saving" @click="save">
+          {{ planId ? '保存修改' : '保存草稿' }}
+        </el-button>
       </div>
     </div>
   </el-card>
@@ -78,11 +80,14 @@
 
 <script setup>
 import { computed, onMounted, reactive, ref } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import request from '../api/request'
 
+const route = useRoute()
 const router = useRouter()
+
+const planId = route.params.id ? Number(route.params.id) : null
 
 const loading = ref(false)
 const saving = ref(false)
@@ -111,17 +116,30 @@ function money(value) {
 }
 
 async function loadProducts() {
-  loading.value = true
-  try {
-    const data = await request.get('/products', {
-      params: { pageNum: 1, pageSize: 100, status: 'ON_SALE' }
-    })
-    products.value = data.records
-  } catch (e) {
-    // 拦截器已提示
-  } finally {
-    loading.value = false
+  const data = await request.get('/products', {
+    params: { pageNum: 1, pageSize: 100, status: 'ON_SALE' }
+  })
+  products.value = data.records
+}
+
+async function loadDetail() {
+  const data = await request.get(`/plans/${planId}`)
+  if (data.status !== 'DRAFT') {
+    ElMessage.warning('已发送的计划不能再修改')
+    router.replace('/plans')
+    return
   }
+
+  form.planDate = data.planDate
+  form.remark = data.remark || ''
+  items.value = (data.items || []).map((item) => ({
+    productId: item.productId,
+    productName: item.productName,
+    supplierName: item.supplierName,
+    unit: item.unit,
+    unitPrice: Number(item.unitPrice),
+    quantity: Number(item.quantity)
+  }))
 }
 
 function addItem(productId) {
@@ -160,17 +178,24 @@ async function save() {
     return
   }
 
+  const payload = {
+    planDate: form.planDate,
+    remark: form.remark || null,
+    items: items.value.map((item) => ({
+      productId: item.productId,
+      quantity: item.quantity
+    }))
+  }
+
   saving.value = true
   try {
-    await request.post('/plans', {
-      planDate: form.planDate,
-      remark: form.remark || null,
-      items: items.value.map((item) => ({
-        productId: item.productId,
-        quantity: item.quantity
-      }))
-    })
-    ElMessage.success('草稿已保存')
+    if (planId) {
+      await request.put(`/plans/${planId}`, payload)
+      ElMessage.success('计划已保存')
+    } else {
+      await request.post('/plans', payload)
+      ElMessage.success('草稿已保存')
+    }
     router.replace('/plans')
   } catch (e) {
     // 拦截器已提示
@@ -179,7 +204,19 @@ async function save() {
   }
 }
 
-onMounted(loadProducts)
+onMounted(async () => {
+  loading.value = true
+  try {
+    await loadProducts()
+    if (planId) {
+      await loadDetail()
+    }
+  } catch (e) {
+    // 拦截器已提示
+  } finally {
+    loading.value = false
+  }
+})
 </script>
 
 <style scoped>

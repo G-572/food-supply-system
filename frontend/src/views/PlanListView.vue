@@ -50,6 +50,29 @@
       <el-table-column label="创建时间" width="160">
         <template #default="{ row }">{{ formatTime(row.createdAt) }}</template>
       </el-table-column>
+      <el-table-column label="操作" width="140" align="center">
+        <template #default="{ row }">
+          <template v-if="row.status === 'DRAFT'">
+            <el-button
+              v-if="auth.hasPermission('plan:update')"
+              link
+              type="primary"
+              @click="router.push(`/plans/${row.id}/edit`)"
+            >
+              编辑
+            </el-button>
+            <el-button
+              v-if="auth.hasPermission('plan:delete')"
+              link
+              type="danger"
+              @click="remove(row)"
+            >
+              删除
+            </el-button>
+          </template>
+          <span v-else class="muted">—</span>
+        </template>
+      </el-table-column>
     </el-table>
 
     <div class="pager">
@@ -69,6 +92,7 @@
 <script setup>
 import { onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import request from '../api/request'
 import { useAuthStore } from '../stores/auth'
 
@@ -124,6 +148,26 @@ function reload() {
   load()
 }
 
+async function remove(row) {
+  try {
+    await ElMessageBox.confirm(`确定删除计划 ${row.planNo}？删除后不可恢复。`, '删除确认', {
+      type: 'warning',
+      confirmButtonText: '删除',
+      cancelButtonText: '取消'
+    })
+  } catch (e) {
+    return
+  }
+
+  try {
+    await request.delete(`/plans/${row.id}`)
+    ElMessage.success('已删除')
+    load()
+  } catch (e) {
+    // 拦截器已提示
+  }
+}
+
 onMounted(load)
 </script>
 
@@ -140,6 +184,10 @@ onMounted(load)
 
 .spacer {
   flex: 1;
+}
+
+.muted {
+  color: #b9c2ce;
 }
 
 .pager {

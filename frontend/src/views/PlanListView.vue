@@ -50,7 +50,7 @@
       <el-table-column label="创建时间" width="160">
         <template #default="{ row }">{{ formatTime(row.createdAt) }}</template>
       </el-table-column>
-      <el-table-column label="操作" width="140" align="center">
+      <el-table-column label="操作" width="200" align="center">
         <template #default="{ row }">
           <template v-if="row.status === 'DRAFT'">
             <el-button
@@ -60,6 +60,14 @@
               @click="router.push(`/plans/${row.id}/edit`)"
             >
               编辑
+            </el-button>
+            <el-button
+              v-if="auth.hasPermission('plan:send')"
+              link
+              type="success"
+              @click="send(row)"
+            >
+              发送
             </el-button>
             <el-button
               v-if="auth.hasPermission('plan:delete')"
@@ -74,6 +82,26 @@
         </template>
       </el-table-column>
     </el-table>
+
+    <el-dialog v-model="sendVisible" title="已拆成子单" width="580px">
+      <el-alert
+        :title="`计划 ${sendResult?.planNo} 共拆出 ${sendResult?.orderCount} 张子单，合计 ￥${money(sendResult?.totalAmount)}`"
+        type="success"
+        :closable="false"
+        show-icon
+      />
+      <el-table :data="sendResult?.orders || []" border class="send-table">
+        <el-table-column prop="orderNo" label="子单号" min-width="150" />
+        <el-table-column prop="supplierName" label="供货商" min-width="140" />
+        <el-table-column prop="itemCount" label="明细行" width="90" align="center" />
+        <el-table-column label="金额" width="110" align="right">
+          <template #default="{ row }">￥{{ money(row.totalAmount) }}</template>
+        </el-table-column>
+      </el-table>
+      <template #footer>
+        <el-button type="primary" @click="sendVisible = false">知道了</el-button>
+      </template>
+    </el-dialog>
 
     <div class="pager">
       <el-pagination
@@ -102,6 +130,8 @@ const auth = useAuthStore()
 const rows = ref([])
 const total = ref(0)
 const loading = ref(false)
+const sendVisible = ref(false)
+const sendResult = ref(null)
 
 const query = reactive({
   pageNum: 1,
@@ -121,6 +151,10 @@ function statusText(status) {
 
 function formatTime(value) {
   return value ? value.replace('T', ' ').slice(0, 16) : ''
+}
+
+function money(value) {
+  return Number(value || 0).toFixed(2)
 }
 
 async function load() {
@@ -168,6 +202,26 @@ async function remove(row) {
   }
 }
 
+async function send(row) {
+  try {
+    await ElMessageBox.confirm(
+      `发送后计划会按供货商拆成子单，且不能再修改。确定发送 ${row.planNo}？`,
+      '发送确认',
+      { type: 'warning', confirmButtonText: '发送', cancelButtonText: '取消' }
+    )
+  } catch (e) {
+    return
+  }
+
+  try {
+    sendResult.value = await request.post(`/plans/${row.id}/send`)
+    sendVisible.value = true
+    load()
+  } catch (e) {
+    // 拦截器已提示
+  }
+}
+
 onMounted(load)
 </script>
 
@@ -188,6 +242,10 @@ onMounted(load)
 
 .muted {
   color: #b9c2ce;
+}
+
+.send-table {
+  margin-top: 14px;
 }
 
 .pager {

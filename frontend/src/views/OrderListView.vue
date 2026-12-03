@@ -42,9 +42,18 @@
       <el-table-column label="创建时间" width="160">
         <template #default="{ row }">{{ formatTime(row.createdAt) }}</template>
       </el-table-column>
-      <el-table-column label="操作" width="90" align="center">
+      <el-table-column label="操作" width="190" align="center">
         <template #default="{ row }">
           <el-button link type="primary" @click="openDetail(row)">详情</el-button>
+          <el-button
+            v-for="action in availableActions(row)"
+            :key="action.key"
+            link
+            :type="action.type || 'primary'"
+            @click="act(row, action.key)"
+          >
+            {{ action.label }}
+          </el-button>
         </template>
       </el-table-column>
     </el-table>
@@ -97,7 +106,24 @@
 
 <script setup>
 import { onMounted, reactive, ref } from 'vue'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import request from '../api/request'
+import { useAuthStore } from '../stores/auth'
+
+const auth = useAuthStore()
+
+/**
+ * 每个动作能在哪些状态下点、要哪个权限码，都写在这里。
+ * 后端还会再校验一次，前端这层只是别让用户点到必然失败的按钮。
+ */
+const ACTIONS = {
+  confirm: { label: '接单', permission: 'order:confirm', statuses: ['PENDING_CONFIRM'] },
+  reject: { label: '驳回', permission: 'order:reject', statuses: ['PENDING_CONFIRM'], type: 'danger' },
+  deliver: { label: '送达', permission: 'order:deliver', statuses: ['CONFIRMED'] },
+  receive: { label: '收货', permission: 'order:receive', statuses: ['DELIVERED'] },
+  notDelivered: { label: '未送达', permission: 'order:not-delivered', statuses: ['DELIVERED'], type: 'danger' },
+  cancel: { label: '取消', permission: 'order:cancel', statuses: ['PENDING_CONFIRM', 'CONFIRMED'], type: 'danger' }
+}
 
 const STATUS_TEXT = {
   PENDING_CONFIRM: '待接单',
@@ -173,6 +199,55 @@ async function openDetail(row) {
   try {
     detail.value = await request.get(`/orders/${row.id}`)
     detailVisible.value = true
+  } catch (e) {
+    // 拦截器已提示
+  }
+}
+
+function availableActions(row) {
+  return Object.entries(ACTIONS)
+    .filter(([, cfg]) => cfg.statuses.includes(row.status) && auth.hasPermission(cfg.permission))
+    .map(([key, cfg]) => ({ key, ...cfg }))
+}
+
+async function act(row, key) {
+  const cfg = ACTIONS[key]
+
+  if (key === 'notDelivered') {
+    let reason = ''
+    try {
+      const result = await ElMessageBox.prompt('请填写未送达的原因，之后用来和供货商对账', '标记未送达', {
+        confirmButtonText: '提交',
+        cancelButtonText: '取消',
+        inputPlaceholder: '例如：到货数量不足，缺少 2 箱',
+        inputValidator: (value) => (value && value.trim() ? true : '原因不能为空')
+      })
+      reason = result.value.trim()
+    } catch (e) {
+      return
+    }
+    await submitAction(row, 'not-delivered', { reason })
+    return
+  }
+
+  try {
+    await ElMessageBox.confirm(`确定对 ${row.orderNo} 执行「${cfg.label}」？`, '操作确认', {
+      type: 'warning',
+      confirmButtonText: '确定',
+      cancelButtonText: '取消'
+    })
+  } catch (e) {
+    return
+  }
+
+  await submitAction(row, key, null)
+}
+
+async function submitAction(row, path, body) {
+  try {
+    await request.post(`/orders/${row.id}/${path}`, body)
+    ElMessage.success('操作成功')
+    load()
   } catch (e) {
     // 拦截器已提示
   }

@@ -30,6 +30,12 @@ const routes = [
         name: 'plans',
         component: () => import('../views/PlanListView.vue'),
         meta: { title: '采购计划', permission: 'plan:read' }
+      },
+      {
+        path: 'plans/new',
+        name: 'plan-create',
+        component: () => import('../views/PlanFormView.vue'),
+        meta: { title: '新建计划', permission: 'plan:create' }
       }
     ]
   }

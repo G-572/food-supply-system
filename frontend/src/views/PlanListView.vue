@@ -22,6 +22,14 @@
       />
 
       <el-button type="primary" plain @click="reload">查询</el-button>
+      <span class="spacer"></span>
+      <el-button
+        v-if="auth.hasPermission('plan:create')"
+        type="primary"
+        @click="router.push('/plans/new')"
+      >
+        新建计划
+      </el-button>
     </div>
 
     <el-table v-loading="loading" :data="rows" border stripe>
@@ -60,7 +68,12 @@
 
 <script setup>
 import { onMounted, reactive, ref } from 'vue'
+import { useRouter } from 'vue-router'
 import request from '../api/request'
+import { useAuthStore } from '../stores/auth'
+
+const router = useRouter()
+const auth = useAuthStore()
 
 const rows = ref([])
 const total = ref(0)
@@ -123,6 +136,10 @@ onMounted(load)
 
 .status-select {
   width: 140px;
+}
+
+.spacer {
+  flex: 1;
 }
 
 .pager {

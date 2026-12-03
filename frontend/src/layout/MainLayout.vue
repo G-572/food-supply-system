@@ -42,7 +42,8 @@ const auth = useAuthStore()
 
 const menus = [
   { path: '/', title: '首页' },
-  { path: '/plans', title: '采购计划', permission: 'plan:read' }
+  { path: '/plans', title: '采购计划', permission: 'plan:read' },
+  { path: '/orders', title: '子单', permission: 'order:read' }
 ]
 
 const visibleMenus = computed(() =>

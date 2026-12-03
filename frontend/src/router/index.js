@@ -42,6 +42,12 @@ const routes = [
         name: 'plan-edit',
         component: () => import('../views/PlanFormView.vue'),
         meta: { title: '编辑计划', permission: 'plan:update' }
+      },
+      {
+        path: 'orders',
+        name: 'orders',
+        component: () => import('../views/OrderListView.vue'),
+        meta: { title: '子单', permission: 'order:read' }
       }
     ]
   }

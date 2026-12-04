@@ -48,6 +48,12 @@ const routes = [
         name: 'orders',
         component: () => import('../views/OrderListView.vue'),
         meta: { title: '子单', permission: 'order:read' }
+      },
+      {
+        path: 'settlements',
+        name: 'settlements',
+        component: () => import('../views/SettlementView.vue'),
+        meta: { title: '月结', permission: 'settlement:view' }
       }
     ]
   }

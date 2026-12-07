@@ -54,6 +54,30 @@ const routes = [
         name: 'settlements',
         component: () => import('../views/SettlementView.vue'),
         meta: { title: '月结', permission: 'settlement:view' }
+      },
+      {
+        path: 'products',
+        name: 'products',
+        component: () => import('../views/ProductListView.vue'),
+        meta: { title: '商品', permission: 'product:read' }
+      },
+      {
+        path: 'suppliers',
+        name: 'suppliers',
+        component: () => import('../views/SupplierListView.vue'),
+        meta: { title: '供货商', permission: 'supplier:read' }
+      },
+      {
+        path: 'users',
+        name: 'users',
+        component: () => import('../views/UserListView.vue'),
+        meta: { title: '用户管理', permission: 'user:list' }
+      },
+      {
+        path: 'roles',
+        name: 'roles',
+        component: () => import('../views/RoleListView.vue'),
+        meta: { title: '角色管理', permission: 'role:list' }
       }
     ]
   }

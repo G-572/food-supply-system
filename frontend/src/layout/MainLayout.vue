@@ -21,6 +21,7 @@
         <span class="page-title">{{ route.meta.title || '首页' }}</span>
         <span class="spacer"></span>
         <span class="username">{{ auth.user?.realName }}</span>
+        <el-tag v-if="roleText" size="small" class="role-tag">{{ roleText }}</el-tag>
         <el-button link class="logout" @click="handleLogout">退出</el-button>
       </el-header>
 
@@ -44,8 +45,22 @@ const menus = [
   { path: '/', title: '首页' },
   { path: '/plans', title: '采购计划', permission: 'plan:read' },
   { path: '/orders', title: '子单', permission: 'order:read' },
-  { path: '/settlements', title: '月结', permission: 'settlement:view' }
+  { path: '/settlements', title: '月结', permission: 'settlement:view' },
+  { path: '/products', title: '商品', permission: 'product:read' },
+  { path: '/suppliers', title: '供货商', permission: 'supplier:read' },
+  { path: '/users', title: '用户管理', permission: 'user:list' },
+  { path: '/roles', title: '角色管理', permission: 'role:list' }
 ]
+
+const ROLE_TEXT = {
+  ADMIN: '管理员',
+  PURCHASER: '采购员',
+  SUPPLIER: '供货商'
+}
+
+const roleText = computed(() =>
+  (auth.user?.roles || []).map((r) => ROLE_TEXT[r] || r).join(' / ')
+)
 
 const visibleMenus = computed(() =>
   menus.filter((item) => !item.permission || auth.hasPermission(item.permission))
@@ -97,8 +112,15 @@ async function handleLogout() {
 }
 
 .username {
-  font-size: 13px;
-  color: #5c6b7f;
+  font-size: 17px;
+  font-weight: 500;
+  color: #304156;
+}
+
+.role-tag {
+  background: #ecf5ff;
+  border-color: #d9ecff;
+  color: #409eff;
 }
 
 .logout {

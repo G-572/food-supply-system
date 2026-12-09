@@ -77,7 +77,6 @@ INSERT INTO sys_role_permission (role_id, permission_id)
 SELECT r.id, p.id FROM sys_role r CROSS JOIN sys_permission p
 WHERE r.role_code = 'SUPPLIER'
   AND p.perm_code IN (
-    'supplier:read',
     'product:read', 'product:create', 'product:update',
     'order:read', 'order:confirm', 'order:reject', 'order:deliver',
     'settlement:view'

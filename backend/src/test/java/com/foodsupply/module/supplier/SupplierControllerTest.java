@@ -58,12 +58,12 @@ class SupplierControllerTest {
     }
 
     @Test
-    @DisplayName("供货商账号也能查列表，它自己有 supplier:read")
-    void supplierCanList() throws Exception {
+    @DisplayName("供货商账号没有 supplier:read，查列表被拒 403")
+    void supplierCannotList() throws Exception {
         mockMvc.perform(get("/api/suppliers")
                         .header("Authorization", "Bearer " + tokenOf("supplier01", "supplier123")))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.total").value(3));
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value(403));
     }
 
     @Test

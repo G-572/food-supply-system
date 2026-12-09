@@ -14,6 +14,9 @@ import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
 import java.util.Map;
 
+import static org.hamcrest.Matchers.everyItem;
+import static org.hamcrest.Matchers.greaterThanOrEqualTo;
+import static org.hamcrest.Matchers.is;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -74,24 +77,27 @@ class ProductControllerTest {
     }
 
     @Test
-    @DisplayName("管理员能看全部 8 个商品，列表带供货商名称")
+    @DisplayName("管理员能看全部商品，列表带供货商名称")
     void adminListsAll() throws Exception {
+        // 演示过程中可能往库里加过商品，这里只断言"不少于种子 8 个"，不写死条数
         mockMvc.perform(get("/api/products")
-                        .param("pageSize", "20")
+                        .param("pageSize", "50")
                         .header("Authorization", "Bearer " + adminToken()))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.total").value(8))
+                .andExpect(jsonPath("$.data.total", greaterThanOrEqualTo(8)))
                 .andExpect(jsonPath("$.data.records[0].supplierName").isNotEmpty());
     }
 
     @Test
-    @DisplayName("供货商只看到自家商品，种子数据 3 个")
+    @DisplayName("供货商只看到自家商品")
     void supplierOnlySeesOwn() throws Exception {
         mockMvc.perform(get("/api/products")
+                        .param("pageSize", "50")
                         .header("Authorization", "Bearer " + supplier01Token()))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.total").value(3))
-                .andExpect(jsonPath("$.data.records[0].supplierName").value("鲜丰食品有限公司"));
+                .andExpect(jsonPath("$.data.total", greaterThanOrEqualTo(3)))
+                .andExpect(jsonPath("$.data.records[*].supplierName",
+                        everyItem(is("鲜丰食品有限公司"))));
     }
 
     @Test

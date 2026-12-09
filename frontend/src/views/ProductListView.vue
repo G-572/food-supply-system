@@ -27,6 +27,7 @@
       </el-select>
       <el-button type="primary" plain @click="reload">查询</el-button>
       <span class="spacer"></span>
+      <el-button v-if="isAdmin" plain @click="openCategories">分类管理</el-button>
       <el-button v-if="auth.hasPermission('product:create')" type="primary" @click="openCreate">
         新增商品
       </el-button>
@@ -103,7 +104,9 @@
           <el-input v-model="form.name" maxlength="100" />
         </el-form-item>
         <el-form-item label="分类" prop="category">
-          <el-input v-model="form.category" maxlength="50" placeholder="如 肉类、蔬菜" />
+          <el-select v-model="form.category" placeholder="选择分类" clearable class="full">
+            <el-option v-for="c in categoryOptions" :key="c" :label="c" :value="c" />
+          </el-select>
         </el-form-item>
         <el-form-item label="单位" prop="unit">
           <el-input v-model="form.unit" maxlength="20" placeholder="如 斤、箱、桶" />
@@ -122,6 +125,30 @@
         <el-button @click="dialogVisible = false">取消</el-button>
         <el-button type="primary" :loading="saving" @click="save">保存</el-button>
       </template>
+    </el-dialog>
+
+    <el-dialog v-model="categoryVisible" title="分类管理" width="460px">
+      <div class="cat-add">
+        <el-input
+          v-model="newCategory"
+          maxlength="50"
+          placeholder="输入新分类名称"
+          @keyup.enter="addCategory"
+        />
+        <el-button type="primary" :loading="categorySaving" @click="addCategory">添加</el-button>
+      </div>
+      <el-table :data="categoryList" border size="small" class="cat-table">
+        <el-table-column prop="name" label="分类名称" />
+        <el-table-column label="商品数" width="90" align="center">
+          <template #default="{ row }">{{ row.productCount }}</template>
+        </el-table-column>
+        <el-table-column label="操作" width="130" align="center">
+          <template #default="{ row }">
+            <el-button link type="primary" @click="renameCategory(row)">重命名</el-button>
+            <el-button link type="danger" @click="removeCategory(row)">删除</el-button>
+          </template>
+        </el-table-column>
+      </el-table>
     </el-dialog>
   </el-card>
 </template>
@@ -142,7 +169,11 @@ const saving = ref(false)
 const dialogVisible = ref(false)
 const formRef = ref()
 const suppliers = ref([])
-const categories = ['肉类', '禽蛋', '蔬菜', '粮油', '水产', '调料']
+const categories = ref([])
+const categoryList = ref([])
+const categoryVisible = ref(false)
+const newCategory = ref('')
+const categorySaving = ref(false)
 
 const query = reactive({
   pageNum: 1,
@@ -170,6 +201,14 @@ const rules = {
   unit: [{ required: true, message: '请输入计量单位', trigger: 'blur' }],
   price: [{ required: true, message: '请输入单价', trigger: 'blur' }]
 }
+
+// 编辑时若商品分类不在字典里，临时补进去，避免下拉框显示空白
+const categoryOptions = computed(() => {
+  if (form.category && !categories.value.includes(form.category)) {
+    return [...categories.value, form.category]
+  }
+  return categories.value
+})
 
 function money(value) {
   return Number(value || 0).toFixed(2)
@@ -316,8 +355,81 @@ async function remove(row) {
   }
 }
 
+async function loadCategories() {
+  try {
+    const data = await request.get('/categories')
+    categoryList.value = data
+    categories.value = data.map((c) => c.name)
+  } catch (e) {
+    // 拦截器已提示
+  }
+}
+
+function openCategories() {
+  newCategory.value = ''
+  categoryVisible.value = true
+  loadCategories()
+}
+
+async function addCategory() {
+  const name = newCategory.value.trim()
+  if (!name) {
+    ElMessage.warning('请输入分类名称')
+    return
+  }
+  categorySaving.value = true
+  try {
+    await request.post('/categories', { name })
+    ElMessage.success('分类已添加')
+    newCategory.value = ''
+    await loadCategories()
+  } catch (e) {
+    // 拦截器已提示
+  } finally {
+    categorySaving.value = false
+  }
+}
+
+async function renameCategory(row) {
+  try {
+    const { value } = await ElMessageBox.prompt('输入新的分类名称', `重命名「${row.name}」`, {
+      inputValue: row.name,
+      inputPattern: /\S+/,
+      inputErrorMessage: '名称不能为空',
+      confirmButtonText: '保存',
+      cancelButtonText: '取消'
+    })
+    await request.put(`/categories/${row.id}`, { name: value.trim() })
+    ElMessage.success('分类已改名')
+    await loadCategories()
+    load()
+  } catch (e) {
+    // 取消或拦截器已提示
+  }
+}
+
+async function removeCategory(row) {
+  try {
+    await ElMessageBox.confirm(
+      `确定删除分类「${row.name}」吗？该分类下还有 ${row.productCount} 个商品。`,
+      '删除分类',
+      { type: 'warning', confirmButtonText: '删除', cancelButtonText: '取消' }
+    )
+  } catch (e) {
+    return
+  }
+  try {
+    await request.delete(`/categories/${row.id}`)
+    ElMessage.success('分类已删除')
+    await loadCategories()
+  } catch (e) {
+    // 拦截器已提示
+  }
+}
+
 onMounted(async () => {
   await loadSuppliers()
+  await loadCategories()
   load()
 })
 </script>
@@ -350,5 +462,15 @@ onMounted(async () => {
   display: flex;
   justify-content: flex-end;
   margin-top: 16px;
+}
+
+.cat-add {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.cat-table {
+  margin-bottom: 4px;
 }
 </style>

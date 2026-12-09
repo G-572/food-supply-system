@@ -124,6 +124,16 @@ CREATE TABLE product (
     CONSTRAINT fk_product_supplier FOREIGN KEY (supplier_id) REFERENCES supplier (id)
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT '商品表';
 
+-- 商品分类字典。全局共用，商品表里仍存分类名称，改名时同步刷过去
+CREATE TABLE product_category (
+    id         BIGINT      NOT NULL AUTO_INCREMENT,
+    name       VARCHAR(50) NOT NULL,
+    sort_order INT         NOT NULL DEFAULT 0,
+    created_at DATETIME    NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (id),
+    UNIQUE KEY uk_category_name (name)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT '商品分类表';
+
 -- 采购计划，采购员一天可建多张，一张可跨供货商
 CREATE TABLE purchase_plan (
     id           BIGINT         NOT NULL AUTO_INCREMENT,

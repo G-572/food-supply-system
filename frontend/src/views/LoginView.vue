@@ -12,12 +12,18 @@
         @submit.prevent="submit"
       >
         <el-form-item label="账号" prop="username">
-          <el-input
+          <el-select
             v-model="form.username"
-            placeholder="请输入账号"
-            autocomplete="username"
+            class="full"
+            placeholder="请输入或选择账号"
+            filterable
+            allow-create
+            default-first-option
             clearable
-          />
+            @change="onUsernameChange"
+          >
+            <el-option v-for="name in history" :key="name" :label="name" :value="name" />
+          </el-select>
         </el-form-item>
         <el-form-item label="密码" prop="password">
           <el-input
@@ -29,6 +35,10 @@
             @keyup.enter="submit"
           />
         </el-form-item>
+
+        <div class="remember-row">
+          <el-checkbox v-model="remember">记住密码</el-checkbox>
+        </div>
 
         <el-button class="login-button" type="primary" :loading="loading" @click="submit">
           登 录
@@ -43,7 +53,7 @@
 </template>
 
 <script setup>
-import { reactive, ref } from 'vue'
+import { onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { useAuthStore } from '../stores/auth'
@@ -51,16 +61,76 @@ import { useAuthStore } from '../stores/auth'
 const router = useRouter()
 const auth = useAuthStore()
 
+const HISTORY_KEY = 'login_history'
+const SAVED_KEY = 'login_saved'
+const MAX_HISTORY = 5
+
 const formRef = ref()
 const loading = ref(false)
+const remember = ref(false)
+const history = ref([])
+// { 账号: 密码 }，只在勾了"记住密码"时写入
+const saved = ref({})
+
 const form = reactive({
   username: '',
   password: ''
 })
 
 const rules = {
-  username: [{ required: true, message: '请输入账号', trigger: 'blur' }],
+  username: [{ required: true, message: '请输入账号', trigger: ['blur', 'change'] }],
   password: [{ required: true, message: '请输入密码', trigger: 'blur' }]
+}
+
+function readJson(key, fallback) {
+  try {
+    return JSON.parse(localStorage.getItem(key) || JSON.stringify(fallback))
+  } catch (e) {
+    return fallback
+  }
+}
+
+function restore() {
+  history.value = readJson(HISTORY_KEY, [])
+  saved.value = readJson(SAVED_KEY, {})
+
+  const last = history.value[0]
+  if (last) {
+    form.username = last
+    if (saved.value[last]) {
+      form.password = saved.value[last]
+      remember.value = true
+    }
+  }
+}
+
+// 选到存过密码的账号就把密码填上，没存过则清空，避免张冠李戴
+function onUsernameChange(name) {
+  if (!name) {
+    return
+  }
+  if (saved.value[name]) {
+    form.password = saved.value[name]
+    remember.value = true
+  } else {
+    form.password = ''
+    remember.value = false
+  }
+}
+
+function persist(username) {
+  const list = [username, ...history.value.filter((item) => item !== username)]
+  history.value = list.slice(0, MAX_HISTORY)
+  localStorage.setItem(HISTORY_KEY, JSON.stringify(history.value))
+
+  const next = { ...saved.value }
+  if (remember.value) {
+    next[username] = form.password
+  } else {
+    delete next[username]
+  }
+  saved.value = next
+  localStorage.setItem(SAVED_KEY, JSON.stringify(saved.value))
 }
 
 async function submit() {
@@ -75,6 +145,7 @@ async function submit() {
   loading.value = true
   try {
     const user = await auth.login({ ...form })
+    persist(form.username)
     ElMessage.success(`欢迎，${user.realName}`)
     router.replace('/')
   } catch (e) {
@@ -83,6 +154,8 @@ async function submit() {
     loading.value = false
   }
 }
+
+onMounted(restore)
 </script>
 
 <style scoped>
@@ -116,6 +189,15 @@ async function submit() {
 .login-button {
   width: 100%;
   margin-top: 4px;
+}
+
+.full {
+  width: 100%;
+}
+
+.remember-row {
+  margin: -6px 0 12px;
+  line-height: 1;
 }
 
 .login-footer {

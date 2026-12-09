@@ -50,8 +50,9 @@
       <el-table-column label="创建时间" width="160">
         <template #default="{ row }">{{ formatTime(row.createdAt) }}</template>
       </el-table-column>
-      <el-table-column label="操作" width="200" align="center">
+      <el-table-column label="操作" width="250" align="center">
         <template #default="{ row }">
+          <el-button link type="primary" @click="openDetail(row)">详情</el-button>
           <template v-if="row.status === 'DRAFT'">
             <el-button
               v-if="auth.hasPermission('plan:update')"
@@ -78,7 +79,6 @@
               删除
             </el-button>
           </template>
-          <span v-else class="muted">—</span>
         </template>
       </el-table-column>
     </el-table>
@@ -102,6 +102,57 @@
         <el-button type="primary" @click="sendVisible = false">知道了</el-button>
       </template>
     </el-dialog>
+
+    <el-drawer v-model="detailVisible" :title="`计划详情 ${detail?.planNo || ''}`" size="660px">
+      <div v-loading="detailLoading">
+        <el-descriptions :column="2" border size="small">
+          <el-descriptions-item label="计划单号">{{ detail?.planNo }}</el-descriptions-item>
+          <el-descriptions-item label="状态">
+            <el-tag :type="detail?.status === 'DRAFT' ? 'info' : 'success'" size="small">
+              {{ statusText(detail?.status) }}
+            </el-tag>
+          </el-descriptions-item>
+          <el-descriptions-item label="计划日期">{{ detail?.planDate }}</el-descriptions-item>
+          <el-descriptions-item label="采购员">{{ detail?.purchaserName }}</el-descriptions-item>
+          <el-descriptions-item label="计划金额">￥{{ money(detail?.totalAmount) }}</el-descriptions-item>
+          <el-descriptions-item label="创建时间">{{ formatTime(detail?.createdAt) }}</el-descriptions-item>
+          <el-descriptions-item label="备注" :span="2">{{ detail?.remark || '—' }}</el-descriptions-item>
+        </el-descriptions>
+
+        <div class="section-title">商品明细（{{ detail?.items?.length || 0 }} 项）</div>
+        <el-table :data="detail?.items || []" border size="small">
+          <el-table-column prop="productName" label="商品" min-width="120" />
+          <el-table-column prop="supplierName" label="供货商" min-width="130" />
+          <el-table-column prop="unit" label="单位" width="70" align="center" />
+          <el-table-column label="单价" width="90" align="right">
+            <template #default="{ row }">￥{{ money(row.unitPrice) }}</template>
+          </el-table-column>
+          <el-table-column prop="quantity" label="数量" width="80" align="right" />
+          <el-table-column label="小计" width="100" align="right">
+            <template #default="{ row }">￥{{ money(row.subtotal) }}</template>
+          </el-table-column>
+        </el-table>
+
+        <template v-if="detail?.status === 'SENT'">
+          <div class="section-title">拆出的子单（{{ relatedOrders.length }} 张）</div>
+          <el-table :data="relatedOrders" border size="small">
+            <el-table-column prop="orderNo" label="子单号" min-width="150" />
+            <el-table-column prop="supplierName" label="供货商" min-width="130" />
+            <el-table-column label="状态" width="100">
+              <template #default="{ row }">
+                <el-tag :type="tagType(row.status)" size="small">
+                  {{ ORDER_STATUS_TEXT[row.status] || row.status }}
+                </el-tag>
+              </template>
+            </el-table-column>
+            <el-table-column label="金额" width="100" align="right">
+              <template #default="{ row }">￥{{ money(row.totalAmount) }}</template>
+            </el-table-column>
+          </el-table>
+          <div class="tip">子单的接单、送达、收货在左侧「子单」菜单里操作。</div>
+        </template>
+      </div>
+    </el-drawer>
 
     <div class="pager">
       <el-pagination
@@ -132,6 +183,10 @@ const total = ref(0)
 const loading = ref(false)
 const sendVisible = ref(false)
 const sendResult = ref(null)
+const detailVisible = ref(false)
+const detailLoading = ref(false)
+const detail = ref(null)
+const relatedOrders = ref([])
 
 const query = reactive({
   pageNum: 1,
@@ -143,6 +198,30 @@ const query = reactive({
 const STATUS_TEXT = {
   DRAFT: '草稿',
   SENT: '已发送'
+}
+
+const ORDER_STATUS_TEXT = {
+  PENDING_CONFIRM: '待接单',
+  CONFIRMED: '已接单',
+  DELIVERED: '已送达',
+  RECEIVED: '已收货',
+  REJECTED: '已驳回',
+  NOT_DELIVERED: '未送达',
+  CANCELLED: '已取消'
+}
+
+const ORDER_TAG_TYPE = {
+  PENDING_CONFIRM: 'warning',
+  CONFIRMED: 'primary',
+  DELIVERED: 'info',
+  RECEIVED: 'success',
+  REJECTED: 'danger',
+  NOT_DELIVERED: 'danger',
+  CANCELLED: 'info'
+}
+
+function tagType(status) {
+  return ORDER_TAG_TYPE[status] || 'info'
 }
 
 function statusText(status) {
@@ -222,6 +301,26 @@ async function send(row) {
   }
 }
 
+async function openDetail(row) {
+  detailVisible.value = true
+  detailLoading.value = true
+  detail.value = null
+  relatedOrders.value = []
+  try {
+    detail.value = await request.get(`/plans/${row.id}`)
+    if (detail.value.status === 'SENT') {
+      const data = await request.get('/orders', {
+        params: { planNo: detail.value.planNo, pageNum: 1, pageSize: 50 }
+      })
+      relatedOrders.value = data.records
+    }
+  } catch (e) {
+    // 拦截器已提示
+  } finally {
+    detailLoading.value = false
+  }
+}
+
 onMounted(load)
 </script>
 
@@ -252,5 +351,18 @@ onMounted(load)
   display: flex;
   justify-content: flex-end;
   margin-top: 16px;
+}
+
+.section-title {
+  margin: 18px 0 8px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #304156;
+}
+
+.tip {
+  margin-top: 10px;
+  font-size: 12px;
+  color: #8a99ab;
 }
 </style>

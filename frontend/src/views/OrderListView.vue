@@ -42,18 +42,20 @@
       <el-table-column label="创建时间" width="160">
         <template #default="{ row }">{{ formatTime(row.createdAt) }}</template>
       </el-table-column>
-      <el-table-column label="操作" width="190" align="center">
+      <el-table-column label="操作" width="180" align="center">
         <template #default="{ row }">
-          <el-button link type="primary" @click="openDetail(row)">详情</el-button>
-          <el-button
-            v-for="action in availableActions(row)"
-            :key="action.key"
-            link
-            :type="action.type || 'primary'"
-            @click="act(row, action.key)"
-          >
-            {{ action.label }}
-          </el-button>
+          <div class="action-grid">
+            <el-button link type="primary" @click="openDetail(row)">详情</el-button>
+            <el-button
+              v-for="action in availableActions(row)"
+              :key="action.key"
+              link
+              :type="action.type || 'primary'"
+              @click="act(row, action.key)"
+            >
+              {{ action.label }}
+            </el-button>
+          </div>
         </template>
       </el-table-column>
     </el-table>
@@ -279,5 +281,17 @@ onMounted(load)
 
 .detail-table {
   margin-top: 16px;
+}
+
+.action-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px 6px;
+  justify-items: center;
+}
+
+.action-grid :deep(.el-button) {
+  margin-left: 0;
+  padding: 0;
 }
 </style>

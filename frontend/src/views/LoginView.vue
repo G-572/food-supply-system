@@ -36,7 +36,7 @@
       </el-form>
 
       <div class="login-footer">
-        没有账号？<router-link to="/register">供货商注册</router-link>
+        没有账号？<router-link to="/register">注册</router-link>
       </div>
     </el-card>
   </div>

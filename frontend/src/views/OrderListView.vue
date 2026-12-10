@@ -108,10 +108,12 @@
 
 <script setup>
 import { onMounted, reactive, ref } from 'vue'
+import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import request from '../api/request'
 import { useAuthStore } from '../stores/auth'
 
+const router = useRouter()
 const auth = useAuthStore()
 
 /**
@@ -147,7 +149,21 @@ const ACTIONS = {
   },
   receive: { label: '收货', permission: 'order:receive', statuses: ['DELIVERED'] },
   notDelivered: { label: '未送达', permission: 'order:not-delivered', statuses: ['DELIVERED'], type: 'danger' },
-  cancel: { label: '取消', permission: 'order:cancel', statuses: ['PENDING_CONFIRM', 'CONFIRMED'], type: 'danger' }
+  // 驳回单由采购方处置：明细放回草稿计划，或者直接作废
+  reedit: {
+    label: '重新编辑',
+    permission: 'order:cancel',
+    statuses: ['REJECTED'],
+    hideRoles: ['SUPPLIER'],
+    path: 'reedit'
+  },
+  cancel: {
+    label: '取消',
+    permission: 'order:cancel',
+    statuses: ['PENDING_CONFIRM', 'CONFIRMED', 'REJECTED'],
+    type: 'danger',
+    hideRoles: ['SUPPLIER']
+  }
 }
 
 const STATUS_TEXT = {
@@ -273,16 +289,22 @@ async function act(row, key) {
     return
   }
 
-  await submitAction(row, cfg.path || key, null)
+  const result = await submitAction(row, cfg.path || key, null)
+  if (key === 'reedit' && result) {
+    // 明细已经放回草稿，直接带去编辑页继续改
+    router.push(`/plans/${result}/edit`)
+  }
 }
 
 async function submitAction(row, path, body) {
   try {
-    await request.post(`/orders/${row.id}/${path}`, body)
+    const data = await request.post(`/orders/${row.id}/${path}`, body)
     ElMessage.success('操作成功')
     load()
+    return data
   } catch (e) {
     // 拦截器已提示
+    return null
   }
 }
 

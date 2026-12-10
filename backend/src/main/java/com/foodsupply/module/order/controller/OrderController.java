@@ -4,6 +4,7 @@ import com.foodsupply.common.PageResult;
 import com.foodsupply.common.Result;
 import com.foodsupply.module.order.dto.NotDeliveredRequest;
 import com.foodsupply.module.order.service.OrderService;
+import com.foodsupply.module.plan.service.PlanService;
 import com.foodsupply.module.order.vo.OrderVO;
 import com.foodsupply.security.CurrentUser;
 import jakarta.validation.Valid;
@@ -30,6 +31,8 @@ public class OrderController {
     private static final String ADMIN_MARK = "user:list";
 
     private final OrderService orderService;
+
+    private final PlanService planService;
 
     private final CurrentUser currentUser;
 
@@ -79,6 +82,17 @@ public class OrderController {
         orderService.deliver(id, currentUser.id(), currentUser.supplierId(),
                 currentUser.hasAuthority(ADMIN_MARK));
         return Result.ok("已标记送达", null);
+    }
+
+    /**
+     * 驳回单重新编辑：明细放回当天草稿计划，原单作废。
+     * 权限码跟取消共用，都是"对订单的处置权"。
+     */
+    @PostMapping("/{id}/reedit")
+    @PreAuthorize("hasAuthority('order:cancel')")
+    public Result<Long> reedit(@PathVariable Long id) {
+        return Result.ok("已放回草稿计划", planService.reopenFromRejectedOrder(id,
+                currentUser.id(), currentUser.hasAuthority(ADMIN_MARK)));
     }
 
     /** 收货会累加商品库存，所以放在事务里，和状态变更一起提交 */

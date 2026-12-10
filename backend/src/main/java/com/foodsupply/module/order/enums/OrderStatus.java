@@ -13,8 +13,11 @@ import java.util.Set;
  * PENDING_CONFIRM --confirm--> CONFIRMED --deliver--> DELIVERED --receive--> RECEIVED
  *        |                          |                        |
  *        +--reject--> REJECTED       |                        +--not-delivered--> NOT_DELIVERED
- *        +--cancel--> CANCELLED      |                                              |
- *                                    +--cancel--> CANCELLED        deliver(补货) <--+
+ *        +--cancel--> CANCELLED      +--cancel--> CANCELLED
+ *
+ * 两个"回退"分支，都是为了让单子不用重新建：
+ * REJECTED      --cancel--> CANCELLED         采购方作废（想接着买用"重新编辑"，明细回草稿）
+ * NOT_DELIVERED --deliver--> DELIVERED        供货商补交
  * </pre>
  */
 public enum OrderStatus {
@@ -45,7 +48,8 @@ public enum OrderStatus {
             // 未送达不是终态：供货商补货后可以重新送达，不用另建计划
             NOT_DELIVERED, Set.of(DELIVERED),
             RECEIVED, Set.of(),
-            REJECTED, Set.of(),
+            // 驳回后采购方可以作废；想接着买走"重新编辑"，明细会回到草稿计划
+            REJECTED, Set.of(CANCELLED),
             CANCELLED, Set.of());
 
     public boolean canMoveTo(OrderStatus target) {

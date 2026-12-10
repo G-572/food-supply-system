@@ -121,7 +121,7 @@ public class PlanService {
         }
 
         String date = LocalDate.now().format(DateTimeFormatter.BASIC_ISO_DATE);
-        int seq = todayOrderCount(date);
+        int seq = lastOrderSeq(date);
         BigDecimal total = BigDecimal.ZERO;
         List<OrderBriefVO> orders = new ArrayList<>();
 
@@ -190,11 +190,17 @@ public class PlanService {
         return order;
     }
 
-    /** 当天已生成的子单数，用作流水起点 */
-    private int todayOrderCount(String date) {
-        Long count = orderMapper.selectCount(Wrappers.<PurchaseOrder>lambdaQuery()
-                .likeRight(PurchaseOrder::getOrderNo, "SO" + date));
-        return count == null ? 0 : count.intValue();
+    /** 当天最后一单的流水号，用作起点；同样按最大号取，不按条数 */
+    private int lastOrderSeq(String date) {
+        String prefix = "SO" + date;
+        PurchaseOrder last = orderMapper.selectOne(Wrappers.<PurchaseOrder>lambdaQuery()
+                .likeRight(PurchaseOrder::getOrderNo, prefix)
+                .orderByDesc(PurchaseOrder::getOrderNo)
+                .last("LIMIT 1"));
+        if (last == null) {
+            return 0;
+        }
+        return Integer.parseInt(last.getOrderNo().substring(prefix.length()));
     }
 
     @Transactional
@@ -215,6 +221,106 @@ public class PlanService {
         insertItems(plan.getId(), items);
         log.info("新建采购计划: no={}, 明细 {} 行, 合计 {}", plan.getPlanNo(), items.size(), total);
         return plan.getId();
+    }
+
+    /**
+     * 被驳回的订单"重新编辑"：把订单明细放回采购计划，像退款退货回到购物车那样。
+     * <p>
+     * 采购员当天已有草稿就合并进去（同一商品累加数量），没有就新建一张草稿；
+     * 原订单随之作废，免得同一批货在两处都能操作。
+     */
+    @Transactional
+    public Long reopenFromRejectedOrder(Long orderId, Long currentUserId, boolean admin) {
+        PurchaseOrder order = orderMapper.selectById(orderId);
+        if (order == null) {
+            throw BizException.notFound("订单不存在");
+        }
+        if (!"REJECTED".equals(order.getStatus())) {
+            throw BizException.conflict("只有被驳回的订单可以重新编辑");
+        }
+
+        PurchasePlan source = planMapper.selectById(order.getPlanId());
+        if (source == null) {
+            throw BizException.notFound("订单所属计划不存在");
+        }
+        if (!admin && !currentUserId.equals(source.getPurchaserId())) {
+            throw BizException.forbidden("只能操作自己计划下的订单");
+        }
+
+        List<PurchaseOrderItem> orderItems = orderItemMapper.selectList(
+                Wrappers.<PurchaseOrderItem>lambdaQuery()
+                        .eq(PurchaseOrderItem::getOrderId, orderId));
+        if (orderItems.isEmpty()) {
+            throw BizException.badRequest("订单没有明细，无法放回计划");
+        }
+
+        PurchasePlan draft = planMapper.selectOne(Wrappers.<PurchasePlan>lambdaQuery()
+                .eq(PurchasePlan::getPurchaserId, source.getPurchaserId())
+                .eq(PurchasePlan::getStatus, STATUS_DRAFT)
+                .eq(PurchasePlan::getPlanDate, LocalDate.now())
+                .orderByDesc(PurchasePlan::getId)
+                .last("LIMIT 1"));
+
+        if (draft == null) {
+            draft = new PurchasePlan();
+            draft.setPlanNo(nextPlanNo());
+            draft.setPurchaserId(source.getPurchaserId());
+            draft.setPlanDate(LocalDate.now());
+            draft.setStatus(STATUS_DRAFT);
+            draft.setTotalAmount(BigDecimal.ZERO);
+            draft.setRemark("驳回单 " + order.getOrderNo() + " 重新编辑");
+            planMapper.insert(draft);
+        }
+
+        Map<Long, PurchasePlanItem> existing = planItemMapper.selectList(
+                        Wrappers.<PurchasePlanItem>lambdaQuery()
+                                .eq(PurchasePlanItem::getPlanId, draft.getId()))
+                .stream()
+                .collect(Collectors.toMap(PurchasePlanItem::getProductId, Function.identity(),
+                        (a, b) -> a));
+
+        for (PurchaseOrderItem item : orderItems) {
+            PurchasePlanItem hit = existing.get(item.getProductId());
+            if (hit != null) {
+                hit.setQuantity(hit.getQuantity().add(item.getQuantity()));
+                planItemMapper.updateById(hit);
+                continue;
+            }
+            PurchasePlanItem entity = new PurchasePlanItem();
+            entity.setPlanId(draft.getId());
+            entity.setProductId(item.getProductId());
+            entity.setQuantity(item.getQuantity());
+            planItemMapper.insert(entity);
+        }
+
+        refreshTotal(draft.getId());
+
+        // 明细已经回到草稿，原单作废，避免同一批货在两处都能操作
+        orderMapper.update(null, Wrappers.<PurchaseOrder>lambdaUpdate()
+                .eq(PurchaseOrder::getId, orderId)
+                .set(PurchaseOrder::getStatus, "CANCELLED"));
+        log.info("驳回单回到草稿: orderNo={}, planId={}", order.getOrderNo(), draft.getId());
+        return draft.getId();
+    }
+
+    /** 明细变动后按商品当前单价重算计划金额 */
+    private void refreshTotal(Long planId) {
+        List<PurchasePlanItem> items = planItemMapper.selectList(
+                Wrappers.<PurchasePlanItem>lambdaQuery()
+                        .eq(PurchasePlanItem::getPlanId, planId));
+        Map<Long, Product> products = loadProductsByIds(
+                items.stream().map(PurchasePlanItem::getProductId).toList());
+        BigDecimal total = BigDecimal.ZERO;
+        for (PurchasePlanItem item : items) {
+            Product product = products.get(item.getProductId());
+            if (product == null) {
+                continue;
+            }
+            total = total.add(product.getPrice().multiply(item.getQuantity()));
+        }
+        planMapper.update(null, Wrappers.<PurchasePlan>lambdaUpdate()
+                .eq(PurchasePlan::getId, planId)
+                .set(PurchasePlan::getTotalAmount, total.setScale(2, RoundingMode.HALF_UP)));
     }
 
     /**
@@ -318,11 +424,21 @@ public class PlanService {
         }
     }
 
+    /**
+     * 计划号取当天最大流水 +1，不能用"今天有几条"来算：
+     * 草稿删掉以后条数会变少，按条数生成会撞上已经存在的号。
+     */
     private String nextPlanNo() {
-        String date = LocalDate.now().format(DateTimeFormatter.BASIC_ISO_DATE);
-        Long today = planMapper.selectCount(Wrappers.<PurchasePlan>lambdaQuery()
-                .likeRight(PurchasePlan::getPlanNo, "PP" + date));
-        return "PP" + date + String.format("%03d", (today == null ? 0 : today) + 1);
+        String prefix = "PP" + LocalDate.now().format(DateTimeFormatter.BASIC_ISO_DATE);
+        PurchasePlan last = planMapper.selectOne(Wrappers.<PurchasePlan>lambdaQuery()
+                .likeRight(PurchasePlan::getPlanNo, prefix)
+                .orderByDesc(PurchasePlan::getPlanNo)
+                .last("LIMIT 1"));
+        int seq = 1;
+        if (last != null) {
+            seq = Integer.parseInt(last.getPlanNo().substring(prefix.length())) + 1;
+        }
+        return prefix + String.format("%03d", seq);
     }
 
     private List<PlanVO> toVOList(List<PurchasePlan> plans, boolean withItems) {

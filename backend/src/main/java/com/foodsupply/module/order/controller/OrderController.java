@@ -76,7 +76,8 @@ public class OrderController {
     @PostMapping("/{id}/deliver")
     @PreAuthorize("hasAuthority('order:deliver')")
     public Result<Void> deliver(@PathVariable Long id) {
-        orderService.deliver(id, currentUser.supplierId());
+        orderService.deliver(id, currentUser.id(), currentUser.supplierId(),
+                currentUser.hasAuthority(ADMIN_MARK));
         return Result.ok("已标记送达", null);
     }
 

@@ -15,6 +15,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
+import static org.hamcrest.Matchers.nullValue;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -219,6 +220,51 @@ class OrderDeliveryTest {
                         .header("Authorization", "Bearer " + buyerToken()))
                 .andExpect(jsonPath("$.data.status").value("NOT_DELIVERED"))
                 .andExpect(jsonPath("$.data.notDeliveredReason").value("司机路上抛锚，改明天"));
+    }
+
+    @Test
+    @DisplayName("拒收后供货商补交，状态回到已送达，采购员能再次收货")
+    void supplierRedeliversThenBuyerReceives() throws Exception {
+        long orderId = sendPorkOrder();
+        deliver(orderId);
+        String buyer = buyerToken();
+
+        mockMvc.perform(post("/api/orders/" + orderId + "/not-delivered")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("reason", "缺两箱，明天补")))
+                        .header("Authorization", "Bearer " + buyer))
+                .andExpect(status().isOk());
+
+        // 补交
+        mockMvc.perform(post("/api/orders/" + orderId + "/deliver")
+                        .header("Authorization", "Bearer " + supplierToken()))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(get("/api/orders/" + orderId)
+                        .header("Authorization", "Bearer " + buyer))
+                .andExpect(jsonPath("$.data.status").value("DELIVERED"))
+                .andExpect(jsonPath("$.data.notDeliveredReason").value(nullValue()));
+
+        mockMvc.perform(post("/api/orders/" + orderId + "/receive")
+                        .header("Authorization", "Bearer " + buyer))
+                .andExpect(status().isOk());
+    }
+
+    @Test
+    @DisplayName("采购员没有 order:deliver，不能替供货商确认送达")
+    void purchaserCannotDeliver() throws Exception {
+        long orderId = sendPorkOrder();
+        deliver(orderId);
+
+        mockMvc.perform(post("/api/orders/" + orderId + "/not-delivered")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("reason", "车辆故障")))
+                        .header("Authorization", "Bearer " + buyerToken()))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(post("/api/orders/" + orderId + "/deliver")
+                        .header("Authorization", "Bearer " + buyerToken()))
+                .andExpect(status().isForbidden());
     }
 
     @Test

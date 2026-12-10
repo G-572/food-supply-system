@@ -13,8 +13,8 @@ import java.util.Set;
  * PENDING_CONFIRM --confirm--> CONFIRMED --deliver--> DELIVERED --receive--> RECEIVED
  *        |                          |                        |
  *        +--reject--> REJECTED       |                        +--not-delivered--> NOT_DELIVERED
- *        +--cancel--> CANCELLED      |
- *                                    +--cancel--> CANCELLED
+ *        +--cancel--> CANCELLED      |                                              |
+ *                                    +--cancel--> CANCELLED        deliver(补货) <--+
  * </pre>
  */
 public enum OrderStatus {
@@ -42,9 +42,10 @@ public enum OrderStatus {
             PENDING_CONFIRM, Set.of(CONFIRMED, REJECTED, CANCELLED),
             CONFIRMED, Set.of(DELIVERED, CANCELLED),
             DELIVERED, Set.of(RECEIVED, NOT_DELIVERED),
+            // 未送达不是终态：供货商补货后可以重新送达，不用另建计划
+            NOT_DELIVERED, Set.of(DELIVERED),
             RECEIVED, Set.of(),
             REJECTED, Set.of(),
-            NOT_DELIVERED, Set.of(),
             CANCELLED, Set.of());
 
     public boolean canMoveTo(OrderStatus target) {

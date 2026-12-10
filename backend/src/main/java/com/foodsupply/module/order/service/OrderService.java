@@ -134,16 +134,29 @@ public class OrderService {
         log.info("子单取消: orderNo={}", order.getOrderNo());
     }
 
-    /** 供货商标记已送达 */
+    /**
+     * 标记已送达。供货商正常送货是 CONFIRMED -> DELIVERED；
+     * 被拒收（未送达）的单补交后也走这里，状态回到已送达，采购方才能再收货。
+     */
     @Transactional
-    public void deliver(Long id, Long currentSupplierId) {
-        PurchaseOrder order = requireOwnOrder(id, currentSupplierId);
+    public void deliver(Long id, Long currentUserId, Long currentSupplierId, boolean admin) {
+        PurchaseOrder order = requireOrder(id);
+
+        if (currentSupplierId != null) {
+            if (!currentSupplierId.equals(order.getSupplierId())) {
+                throw BizException.forbidden("只能操作自己名下的订单");
+            }
+        } else {
+            assertPurchaserScope(order, currentUserId, admin);
+        }
+
         assertCanMove(order, OrderStatus.DELIVERED);
 
         orderMapper.update(null, Wrappers.<PurchaseOrder>lambdaUpdate()
                 .eq(PurchaseOrder::getId, id)
                 .set(PurchaseOrder::getStatus, OrderStatus.DELIVERED.name())
-                .set(PurchaseOrder::getDeliveredAt, LocalDateTime.now()));
+                .set(PurchaseOrder::getDeliveredAt, LocalDateTime.now())
+                .set(PurchaseOrder::getNotDeliveredReason, null));
         log.info("子单已送达: orderNo={}", order.getOrderNo());
     }
 

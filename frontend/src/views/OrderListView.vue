@@ -42,9 +42,9 @@
       <el-table-column label="创建时间" width="160">
         <template #default="{ row }">{{ formatTime(row.createdAt) }}</template>
       </el-table-column>
-      <el-table-column label="操作" width="180" align="center">
+      <el-table-column label="操作" width="230" align="center">
         <template #default="{ row }">
-          <div class="action-grid">
+          <div class="action-row">
             <el-button link type="primary" @click="openDetail(row)">详情</el-button>
             <el-button
               v-for="action in availableActions(row)"
@@ -115,13 +115,36 @@ import { useAuthStore } from '../stores/auth'
 const auth = useAuthStore()
 
 /**
- * 每个动作能在哪些状态下点、要哪个权限码，都写在这里。
+ * 每个动作能在哪些状态下点、要哪个权限码、哪些角色看不到，都写在这里。
  * 后端还会再校验一次，前端这层只是别让用户点到必然失败的按钮。
  */
 const ACTIONS = {
-  confirm: { label: '接单', permission: 'order:confirm', statuses: ['PENDING_CONFIRM'] },
-  reject: { label: '驳回', permission: 'order:reject', statuses: ['PENDING_CONFIRM'], type: 'danger' },
-  deliver: { label: '送达', permission: 'order:deliver', statuses: ['CONFIRMED'] },
+  confirm: {
+    label: '接单',
+    permission: 'order:confirm',
+    statuses: ['PENDING_CONFIRM'],
+    hideRoles: ['ADMIN']
+  },
+  reject: {
+    label: '驳回',
+    permission: 'order:reject',
+    statuses: ['PENDING_CONFIRM'],
+    type: 'danger',
+    hideRoles: ['ADMIN', 'PURCHASER']
+  },
+  deliver: {
+    label: '送达',
+    permission: 'order:deliver',
+    statuses: ['CONFIRMED']
+  },
+  // 被拒收的单由供货商补交，状态回到已送达，采购方才能再收货
+  redeliver: {
+    label: '补交',
+    permission: 'order:deliver',
+    statuses: ['NOT_DELIVERED'],
+    hideRoles: ['ADMIN', 'PURCHASER'],
+    path: 'deliver'
+  },
   receive: { label: '收货', permission: 'order:receive', statuses: ['DELIVERED'] },
   notDelivered: { label: '未送达', permission: 'order:not-delivered', statuses: ['DELIVERED'], type: 'danger' },
   cancel: { label: '取消', permission: 'order:cancel', statuses: ['PENDING_CONFIRM', 'CONFIRMED'], type: 'danger' }
@@ -208,7 +231,15 @@ async function openDetail(row) {
 
 function availableActions(row) {
   return Object.entries(ACTIONS)
-    .filter(([, cfg]) => cfg.statuses.includes(row.status) && auth.hasPermission(cfg.permission))
+    .filter(([, cfg]) => {
+      if (!cfg.statuses.includes(row.status)) {
+        return false
+      }
+      if (!auth.hasPermission(cfg.permission)) {
+        return false
+      }
+      return !(cfg.hideRoles || []).some((role) => auth.roles.includes(role))
+    })
     .map(([key, cfg]) => ({ key, ...cfg }))
 }
 
@@ -242,7 +273,7 @@ async function act(row, key) {
     return
   }
 
-  await submitAction(row, key, null)
+  await submitAction(row, cfg.path || key, null)
 }
 
 async function submitAction(row, path, body) {
@@ -283,14 +314,14 @@ onMounted(load)
   margin-top: 16px;
 }
 
-.action-grid {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 4px 6px;
-  justify-items: center;
+.action-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 2px 10px;
 }
 
-.action-grid :deep(.el-button) {
+.action-row :deep(.el-button) {
   margin-left: 0;
   padding: 0;
 }

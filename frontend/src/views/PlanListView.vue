@@ -83,25 +83,6 @@
       </el-table-column>
     </el-table>
 
-    <el-dialog v-model="sendVisible" title="已拆成子单" width="580px">
-      <el-alert
-        :title="`计划 ${sendResult?.planNo} 共拆出 ${sendResult?.orderCount} 张子单，合计 ￥${money(sendResult?.totalAmount)}`"
-        type="success"
-        :closable="false"
-        show-icon
-      />
-      <el-table :data="sendResult?.orders || []" border class="send-table">
-        <el-table-column prop="orderNo" label="子单号" min-width="150" />
-        <el-table-column prop="supplierName" label="供货商" min-width="140" />
-        <el-table-column prop="itemCount" label="明细行" width="90" align="center" />
-        <el-table-column label="金额" width="110" align="right">
-          <template #default="{ row }">￥{{ money(row.totalAmount) }}</template>
-        </el-table-column>
-      </el-table>
-      <template #footer>
-        <el-button type="primary" @click="sendVisible = false">知道了</el-button>
-      </template>
-    </el-dialog>
 
     <el-drawer v-model="detailVisible" :title="`计划详情 ${detail?.planNo || ''}`" size="660px">
       <div v-loading="detailLoading">
@@ -181,8 +162,6 @@ const auth = useAuthStore()
 const rows = ref([])
 const total = ref(0)
 const loading = ref(false)
-const sendVisible = ref(false)
-const sendResult = ref(null)
 const detailVisible = ref(false)
 const detailLoading = ref(false)
 const detail = ref(null)
@@ -293,8 +272,8 @@ async function send(row) {
   }
 
   try {
-    sendResult.value = await request.post(`/plans/${row.id}/send`)
-    sendVisible.value = true
+    const result = await request.post(`/plans/${row.id}/send`)
+    ElMessage.success(`已拆成 ${result.orderCount} 张子单，合计 ￥${money(result.totalAmount)}`)
     load()
   } catch (e) {
     // 拦截器已提示
@@ -341,10 +320,6 @@ onMounted(load)
 
 .muted {
   color: #b9c2ce;
-}
-
-.send-table {
-  margin-top: 14px;
 }
 
 .pager {

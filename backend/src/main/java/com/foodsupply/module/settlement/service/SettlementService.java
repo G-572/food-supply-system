@@ -43,6 +43,8 @@ public class SettlementService {
         vo.setMonth(target.toString());
         vo.setBySupplier(bySupplier);
         vo.setByProduct(byProduct);
+        vo.setDaily(settlementMapper.summarizeByDay(start, end, scope));
+        vo.setByCategory(settlementMapper.summarizeByCategory(start, end, scope));
         vo.setOrderCount(bySupplier.stream()
                 .mapToInt(item -> item.getOrderCount() == null ? 0 : item.getOrderCount())
                 .sum());

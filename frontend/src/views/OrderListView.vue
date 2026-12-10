@@ -28,7 +28,7 @@
     </div>
 
     <el-table v-loading="loading" :data="rows" border stripe>
-      <el-table-column prop="orderNo" label="子单号" min-width="150" />
+      <el-table-column prop="orderNo" :label="orderLabel + '号'" min-width="150" />
       <el-table-column prop="planNo" label="所属计划" min-width="150" />
       <el-table-column prop="supplierName" label="供货商" min-width="140" />
       <el-table-column label="状态" width="110">
@@ -72,9 +72,9 @@
       />
     </div>
 
-    <el-drawer v-model="detailVisible" title="子单详情" size="540px">
+    <el-drawer v-model="detailVisible" :title="orderLabel + '详情'" size="540px">
       <el-descriptions :column="1" border>
-        <el-descriptions-item label="子单号">{{ detail.orderNo }}</el-descriptions-item>
+        <el-descriptions-item :label="orderLabel + '号'">{{ detail.orderNo }}</el-descriptions-item>
         <el-descriptions-item label="所属计划">{{ detail.planNo }}</el-descriptions-item>
         <el-descriptions-item label="供货商">{{ detail.supplierName }}</el-descriptions-item>
         <el-descriptions-item label="状态">
@@ -107,7 +107,7 @@
 </template>
 
 <script setup>
-import { onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import request from '../api/request'
@@ -115,6 +115,9 @@ import { useAuthStore } from '../stores/auth'
 
 const router = useRouter()
 const auth = useAuthStore()
+
+// 同一张单，采购方视角叫"子单"，供货商视角叫"订单"
+const orderLabel = computed(() => (auth.roles.includes('SUPPLIER') ? '订单' : '子单'))
 
 /**
  * 每个动作能在哪些状态下点、要哪个权限码、哪些角色看不到，都写在这里。

@@ -22,4 +22,10 @@ public class SettlementVO {
     private List<SupplierSettlementVO> bySupplier;
 
     private List<ProductSettlementVO> byProduct;
+
+    /** 当月每天的已收货汇总，前端画折线 */
+    private List<DailyPointVO> daily;
+
+    /** 当月按商品分类的金额构成，前端画环形图 */
+    private List<CategorySettlementVO> byCategory;
 }

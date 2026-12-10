@@ -18,7 +18,7 @@
 
     <el-container>
       <el-header class="header">
-        <span class="page-title">{{ route.meta.title || '首页' }}</span>
+        <span class="page-title">{{ pageTitle }}</span>
         <span class="spacer"></span>
         <span class="username">{{ auth.user?.realName }}</span>
         <el-tag v-if="roleText" size="small" class="role-tag">{{ roleText }}</el-tag>
@@ -44,7 +44,8 @@ const auth = useAuthStore()
 const menus = [
   { path: '/', title: '首页' },
   { path: '/plans', title: '采购计划', permission: 'plan:read' },
-  { path: '/orders', title: '子单', permission: 'order:read' },
+  // 同一张单，采购方视角叫"子单"，供货商视角叫"订单"
+  { path: '/orders', title: '子单', supplierTitle: '订单', permission: 'order:read' },
   { path: '/settlements', title: '月结', permission: 'settlement:view' },
   { path: '/products', title: '商品', permission: 'product:read' },
   { path: '/suppliers', title: '供货商', permission: 'supplier:read' },
@@ -58,13 +59,27 @@ const ROLE_TEXT = {
   SUPPLIER: '供货商'
 }
 
+const isSupplier = computed(() => auth.roles.includes('SUPPLIER'))
+
 const roleText = computed(() =>
   (auth.user?.roles || []).map((r) => ROLE_TEXT[r] || r).join(' / ')
 )
 
 const visibleMenus = computed(() =>
-  menus.filter((item) => !item.permission || auth.hasPermission(item.permission))
+  menus
+    .filter((item) => !item.permission || auth.hasPermission(item.permission))
+    .map((item) => ({
+      ...item,
+      title: isSupplier.value && item.supplierTitle ? item.supplierTitle : item.title
+    }))
 )
+
+const pageTitle = computed(() => {
+  if (isSupplier.value && route.path.startsWith('/orders')) {
+    return '订单'
+  }
+  return route.meta.title || '首页'
+})
 
 async function handleLogout() {
   await auth.logout()

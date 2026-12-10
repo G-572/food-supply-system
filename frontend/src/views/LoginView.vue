@@ -12,18 +12,30 @@
         @submit.prevent="submit"
       >
         <el-form-item label="账号" prop="username">
-          <el-select
-            v-model="form.username"
-            class="full"
-            placeholder="请输入或选择账号"
-            filterable
-            allow-create
-            default-first-option
-            clearable
-            @change="onUsernameChange"
-          >
-            <el-option v-for="name in history" :key="name" :label="name" :value="name" />
-          </el-select>
+          <div class="account-wrap">
+            <el-input
+              v-model="form.username"
+              placeholder="请输入账号"
+              autocomplete="username"
+              clearable
+            >
+              <template #suffix>
+                <span class="account-arrow" @click.stop="toggleMenu">▾</span>
+              </template>
+            </el-input>
+
+            <div v-if="menuVisible" class="account-menu">
+              <div
+                v-for="name in history"
+                :key="name"
+                class="account-item"
+                @click="pickAccount(name)"
+              >
+                {{ name }}
+              </div>
+              <div v-if="!history.length" class="account-empty">暂无历史账号</div>
+            </div>
+          </div>
         </el-form-item>
         <el-form-item label="密码" prop="password">
           <el-input
@@ -53,7 +65,7 @@
 </template>
 
 <script setup>
-import { onMounted, reactive, ref } from 'vue'
+import { onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { useAuthStore } from '../stores/auth'
@@ -68,6 +80,7 @@ const MAX_HISTORY = 5
 const formRef = ref()
 const loading = ref(false)
 const remember = ref(false)
+const menuVisible = ref(false)
 const history = ref([])
 // { 账号: 密码 }，只在勾了"记住密码"时写入
 const saved = ref({})
@@ -105,16 +118,28 @@ function restore() {
 }
 
 // 选到存过密码的账号就把密码填上，没存过则清空，避免张冠李戴
-function onUsernameChange(name) {
-  if (!name) {
-    return
-  }
+function pickAccount(name) {
+  form.username = name
+  menuVisible.value = false
   if (saved.value[name]) {
     form.password = saved.value[name]
     remember.value = true
   } else {
     form.password = ''
     remember.value = false
+  }
+}
+
+function toggleMenu() {
+  menuVisible.value = !menuVisible.value
+}
+
+function closeOnOutside(event) {
+  if (!menuVisible.value) {
+    return
+  }
+  if (!event.target.closest('.account-wrap')) {
+    menuVisible.value = false
   }
 }
 
@@ -155,7 +180,14 @@ async function submit() {
   }
 }
 
-onMounted(restore)
+onMounted(() => {
+  restore()
+  document.addEventListener('click', closeOnOutside)
+})
+
+onBeforeUnmount(() => {
+  document.removeEventListener('click', closeOnOutside)
+})
 </script>
 
 <style scoped>
@@ -193,6 +225,57 @@ onMounted(restore)
 
 .full {
   width: 100%;
+}
+
+.account-wrap {
+  position: relative;
+  width: 100%;
+}
+
+.account-arrow {
+  padding-left: 4px;
+  font-size: 12px;
+  line-height: 1;
+  color: #c0c4cc;
+  cursor: pointer;
+  user-select: none;
+}
+
+.account-arrow:hover {
+  color: #409eff;
+}
+
+.account-menu {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  z-index: 2000;
+  padding: 4px 0;
+  background: #fff;
+  border: 1px solid #e4e7ed;
+  border-radius: 4px;
+  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.12);
+}
+
+.account-item {
+  padding: 0 12px;
+  font-size: 14px;
+  line-height: 28px;
+  color: #606266;
+  cursor: pointer;
+}
+
+.account-item:hover {
+  background: #ecf5ff;
+  color: #409eff;
+}
+
+.account-empty {
+  padding: 0 12px;
+  font-size: 13px;
+  line-height: 28px;
+  color: #c0c4cc;
 }
 
 .remember-row {

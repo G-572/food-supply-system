@@ -12,8 +12,11 @@ import java.util.List;
 @Data
 public class SettlementVO {
 
-    /** 统计月份，yyyy-MM */
+    /** 统计月份，yyyy-MM；按日查询时为空 */
     private String month;
+
+    /** 统计日期，yyyy-MM-dd；按月查询时为空 */
+    private String date;
 
     private Integer orderCount;
 
@@ -22,4 +25,10 @@ public class SettlementVO {
     private List<SupplierSettlementVO> bySupplier;
 
     private List<ProductSettlementVO> byProduct;
+
+    /** 当月每天的已收货汇总，前端画折线 */
+    private List<DailyPointVO> daily;
+
+    /** 当月按商品分类的金额构成，前端画环形图 */
+    private List<CategorySettlementVO> byCategory;
 }

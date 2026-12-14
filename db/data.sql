@@ -77,7 +77,6 @@ INSERT INTO sys_role_permission (role_id, permission_id)
 SELECT r.id, p.id FROM sys_role r CROSS JOIN sys_permission p
 WHERE r.role_code = 'SUPPLIER'
   AND p.perm_code IN (
-    'supplier:read',
     'product:read', 'product:create', 'product:update',
     'order:read', 'order:confirm', 'order:reject', 'order:deliver',
     'settlement:view'
@@ -87,6 +86,9 @@ INSERT INTO supplier (name, contact_person, phone, address, status, remark) VALU
 ('鲜丰食品有限公司', '李鲜', '13800000001', '城东农产品批发市场 A 区 12 号', 'ACTIVE', '主营猪肉、禽蛋'),
 ('绿源蔬菜基地',     '王绿', '13800000002', '城郊绿源农业园区 3 号棚',     'ACTIVE', '主营时令蔬菜'),
 ('恒达粮油贸易',     '赵恒', '13800000003', '粮油批发市场 B 区 7 号',       'ACTIVE', '主营米面粮油');
+
+INSERT INTO product_category (name, sort_order) VALUES
+('肉类', 1), ('禽蛋', 2), ('蔬菜', 3), ('粮油', 4), ('水产', 5), ('调料', 6);
 
 -- 密码：admin123 / buyer123 / supplier123
 INSERT INTO sys_user (username, password, real_name, phone, status, applied_role, supplier_id) VALUES

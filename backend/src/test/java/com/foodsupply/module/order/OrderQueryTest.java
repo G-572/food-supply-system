@@ -1,12 +1,14 @@
 package com.foodsupply.module.order;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -34,6 +36,21 @@ class OrderQueryTest {
 
     @Autowired
     private ObjectMapper objectMapper;
+
+    @Autowired
+    private JdbcTemplate jdbcTemplate;
+
+    /**
+     * 断言里的 total 是绝对值，所以先把业务表清空再让用例自己造数据。
+     * 整个类在事务里跑，删掉的东西随回滚恢复，不会动到库里的演示数据。
+     */
+    @BeforeEach
+    void cleanBusinessData() {
+        jdbcTemplate.update("DELETE FROM purchase_order_item");
+        jdbcTemplate.update("DELETE FROM purchase_order");
+        jdbcTemplate.update("DELETE FROM purchase_plan_item");
+        jdbcTemplate.update("DELETE FROM purchase_plan");
+    }
 
     private String tokenOf(String username, String password) throws Exception {
         String body = objectMapper.writeValueAsString(Map.of("username", username, "password", password));

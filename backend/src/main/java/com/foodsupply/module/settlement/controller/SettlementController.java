@@ -34,4 +34,12 @@ public class SettlementController {
         return Result.ok(settlementService.monthly(month, supplierId,
                 currentUser.supplierId(), currentUser.hasAuthority(ADMIN_MARK)));
     }
+
+    @GetMapping("/daily")
+    @PreAuthorize("hasAuthority('settlement:view')")
+    public Result<SettlementVO> daily(@RequestParam(required = false) String date,
+                                      @RequestParam(required = false) Long supplierId) {
+        return Result.ok(settlementService.daily(date, supplierId,
+                currentUser.supplierId(), currentUser.hasAuthority(ADMIN_MARK)));
+    }
 }

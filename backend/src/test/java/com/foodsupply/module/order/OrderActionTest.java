@@ -92,6 +92,22 @@ class OrderActionTest {
         return result;
     }
 
+    /** 按计划 id 找它拆出来的单，合并草稿的用例要用 */
+    private long findOrderIdOfPlan(long planId, String token) throws Exception {
+        String response = mockMvc.perform(get("/api/orders")
+                        .param("pageSize", "50")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
+        for (com.fasterxml.jackson.databind.JsonNode node
+                : objectMapper.readTree(response).path("data").path("records")) {
+            if (node.path("planId").asLong() == planId) {
+                return node.path("id").asLong();
+            }
+        }
+        throw new IllegalStateException("计划 " + planId + " 没有拆出订单");
+    }
+
     private String statusOf(long orderId, String token) throws Exception {
         String response = mockMvc.perform(get("/api/orders/" + orderId)
                         .header("Authorization", "Bearer " + token))
@@ -176,16 +192,108 @@ class OrderActionTest {
     }
 
     @Test
-    @DisplayName("已驳回的单不能再取消")
-    void cannotCancelRejected() throws Exception {
+    @DisplayName("驳回单重新编辑：明细回到草稿，原单作废")
+    void purchaserReeditsRejected() throws Exception {
         long orderId = sendPlan().get("鲜丰食品有限公司");
 
         mockMvc.perform(post("/api/orders/" + orderId + "/reject")
                         .header("Authorization", "Bearer " + supplierToken()))
                 .andExpect(status().isOk());
 
-        mockMvc.perform(post("/api/orders/" + orderId + "/cancel")
+        String response = mockMvc.perform(post("/api/orders/" + orderId + "/reedit")
                         .header("Authorization", "Bearer " + buyerToken()))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
+        long planId = objectMapper.readTree(response).path("data").asLong();
+        org.junit.jupiter.api.Assertions.assertTrue(planId > 0, "应该返回草稿计划 id");
+
+        mockMvc.perform(get("/api/orders/" + orderId)
+                        .header("Authorization", "Bearer " + buyerToken()))
+                .andExpect(jsonPath("$.data.status").value("CANCELLED"));
+
+        mockMvc.perform(get("/api/plans/" + planId)
+                        .header("Authorization", "Bearer " + buyerToken()))
+                .andExpect(jsonPath("$.data.status").value("DRAFT"))
+                .andExpect(jsonPath("$.data.items.length()", org.hamcrest.Matchers.greaterThanOrEqualTo(1)));
+    }
+
+    @Test
+    @DisplayName("管理员也能把别人的驳回单放回草稿")
+    void adminReeditsRejected() throws Exception {
+        long orderId = sendPlan().get("鲜丰食品有限公司");
+
+        mockMvc.perform(post("/api/orders/" + orderId + "/reject")
+                        .header("Authorization", "Bearer " + supplierToken()))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(post("/api/orders/" + orderId + "/reedit")
+                        .header("Authorization", "Bearer " + adminToken()))
+                .andExpect(status().isOk());
+    }
+
+    @Test
+    @DisplayName("另二张单被驳回后重新编辑，明细累加进同一张草稿")
+    void reeditMergesIntoDraft() throws Exception {
+        long firstOrder = sendPlan().get("鲜丰食品有限公司");
+        long secondOrder = sendPlan().get("鲜丰食品有限公司");
+        String buyer = buyerToken();
+        String supplier = supplierToken();
+
+        mockMvc.perform(post("/api/orders/" + firstOrder + "/reject")
+                        .header("Authorization", "Bearer " + supplier))
+                .andExpect(status().isOk());
+        String first = mockMvc.perform(post("/api/orders/" + firstOrder + "/reedit")
+                        .header("Authorization", "Bearer " + buyer))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
+        long planId = objectMapper.readTree(first).path("data").asLong();
+
+        mockMvc.perform(post("/api/orders/" + secondOrder + "/reject")
+                        .header("Authorization", "Bearer " + supplier))
+                .andExpect(status().isOk());
+        String second = mockMvc.perform(post("/api/orders/" + secondOrder + "/reedit")
+                        .header("Authorization", "Bearer " + buyer))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
+
+        org.junit.jupiter.api.Assertions.assertEquals(planId,
+                objectMapper.readTree(second).path("data").asLong(),
+                "同一天的第二张驳回单应合并进同一张草稿");
+    }
+
+    @Test
+    @DisplayName("供货商不能重新编辑，权限码都没有")
+    void supplierCannotReedit() throws Exception {
+        long orderId = sendPlan().get("鲜丰食品有限公司");
+
+        mockMvc.perform(post("/api/orders/" + orderId + "/reject")
+                        .header("Authorization", "Bearer " + supplierToken()))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(post("/api/orders/" + orderId + "/reedit")
+                        .header("Authorization", "Bearer " + supplierToken()))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    @DisplayName("已收货的单不能重新编辑")
+    void cannotReeditReceived() throws Exception {
+        long orderId = sendPlan().get("鲜丰食品有限公司");
+        String supplier = supplierToken();
+        String buyer = buyerToken();
+
+        mockMvc.perform(post("/api/orders/" + orderId + "/confirm")
+                        .header("Authorization", "Bearer " + supplier))
+                .andExpect(status().isOk());
+        mockMvc.perform(post("/api/orders/" + orderId + "/deliver")
+                        .header("Authorization", "Bearer " + supplier))
+                .andExpect(status().isOk());
+        mockMvc.perform(post("/api/orders/" + orderId + "/receive")
+                        .header("Authorization", "Bearer " + buyer))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(post("/api/orders/" + orderId + "/reedit")
+                        .header("Authorization", "Bearer " + buyer))
                 .andExpect(status().isConflict());
     }
 

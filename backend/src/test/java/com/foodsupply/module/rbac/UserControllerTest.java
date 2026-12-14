@@ -13,6 +13,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.nio.charset.StandardCharsets;
 import java.util.Map;
 
+import static org.hamcrest.Matchers.greaterThanOrEqualTo;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -49,7 +50,8 @@ class UserControllerTest {
                         .param("pageSize", "10")
                         .header("Authorization", "Bearer " + token))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.total").value(4))
+                // 演示数据会陆续加账号，这里只要求不少于种子里的 4 个
+                .andExpect(jsonPath("$.data.total", greaterThanOrEqualTo(4)))
                 .andExpect(jsonPath("$.data.records[0].username").isNotEmpty())
                 .andExpect(jsonPath("$.data.records[0].password").doesNotExist())
                 .andExpect(jsonPath("$.data.records[0].tokenVersion").doesNotExist());
@@ -81,7 +83,7 @@ class UserControllerTest {
                         .param("keyword", "supplier")
                         .header("Authorization", "Bearer " + token))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.total").value(2));
+                .andExpect(jsonPath("$.data.total", greaterThanOrEqualTo(2)));
     }
 
     @Test

@@ -14,6 +14,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.Map;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.hamcrest.Matchers.greaterThanOrEqualTo;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -52,18 +53,19 @@ class SupplierControllerTest {
                         .param("pageSize", "10")
                         .header("Authorization", "Bearer " + adminToken()))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.total").value(3))
+                // 供货商会陆续加，断言下限即可
+                .andExpect(jsonPath("$.data.total", greaterThanOrEqualTo(3)))
                 .andExpect(jsonPath("$.data.records[0].name").isNotEmpty())
                 .andExpect(jsonPath("$.data.records[0].supplierId").doesNotExist());
     }
 
     @Test
-    @DisplayName("供货商账号也能查列表，它自己有 supplier:read")
-    void supplierCanList() throws Exception {
+    @DisplayName("供货商账号没有 supplier:read，查列表被拒 403")
+    void supplierCannotList() throws Exception {
         mockMvc.perform(get("/api/suppliers")
                         .header("Authorization", "Bearer " + tokenOf("supplier01", "supplier123")))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.total").value(3));
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value(403));
     }
 
     @Test

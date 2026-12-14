@@ -1,5 +1,7 @@
 package com.foodsupply.module.settlement.mapper;
 
+import com.foodsupply.module.settlement.vo.CategorySettlementVO;
+import com.foodsupply.module.settlement.vo.DailyPointVO;
 import com.foodsupply.module.settlement.vo.ProductSettlementVO;
 import com.foodsupply.module.settlement.vo.SupplierSettlementVO;
 import org.apache.ibatis.annotations.Param;
@@ -59,4 +61,47 @@ public interface SettlementMapper {
     List<ProductSettlementVO> summarizeByProduct(@Param("start") LocalDateTime start,
                                                  @Param("end") LocalDateTime end,
                                                  @Param("supplierId") Long supplierId);
+
+    /** 按天汇总，只返回有收货记录的天，没有的天由前端补 0 */
+    @Select("""
+            <script>
+            SELECT DATE(o.received_at) AS day,
+                   COUNT(*)            AS orderCount,
+                   COALESCE(SUM(o.total_amount), 0) AS amount
+            FROM purchase_order o
+            WHERE o.status = 'RECEIVED'
+              AND o.received_at &gt;= #{start}
+              AND o.received_at &lt; #{end}
+              <if test="supplierId != null">AND o.supplier_id = #{supplierId}</if>
+            GROUP BY DATE(o.received_at)
+            ORDER BY day
+            </script>
+            """)
+    List<DailyPointVO> summarizeByDay(@Param("start") LocalDateTime start,
+                                      @Param("end") LocalDateTime end,
+                                      @Param("supplierId") Long supplierId);
+
+    /**
+     * 按商品分类汇总金额。分类取商品表当前的值，
+     * 商品被删了就归到"未分类"，不让它从图里消失。
+     */
+    @Select("""
+            <script>
+            SELECT COALESCE(p.category, '未分类') AS category,
+                   SUM(i.subtotal)               AS totalAmount,
+                   COUNT(DISTINCT o.id)          AS orderCount
+            FROM purchase_order_item i
+            JOIN purchase_order o ON o.id = i.order_id
+            LEFT JOIN product p ON p.id = i.product_id
+            WHERE o.status = 'RECEIVED'
+              AND o.received_at &gt;= #{start}
+              AND o.received_at &lt; #{end}
+              <if test="supplierId != null">AND o.supplier_id = #{supplierId}</if>
+            GROUP BY COALESCE(p.category, '未分类')
+            ORDER BY totalAmount DESC
+            </script>
+            """)
+    List<CategorySettlementVO> summarizeByCategory(@Param("start") LocalDateTime start,
+                                                   @Param("end") LocalDateTime end,
+                                                   @Param("supplierId") Long supplierId);
 }

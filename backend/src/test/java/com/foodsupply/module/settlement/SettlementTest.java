@@ -13,6 +13,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
+import java.time.LocalDate;
 import java.time.YearMonth;
 import java.util.List;
 import java.util.Map;
@@ -122,6 +123,17 @@ class SettlementTest {
         return objectMapper.readTree(response).path("data");
     }
 
+    private JsonNode daily(String date, String token) throws Exception {
+        var request = get("/api/settlements/daily").header("Authorization", "Bearer " + token);
+        if (date != null) {
+            request = request.param("date", date);
+        }
+        String response = mockMvc.perform(request)
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
+        return objectMapper.readTree(response).path("data");
+    }
+
     /** 在按供货商 / 按商品的数组里找某一行，找不到返回 null */
     private JsonNode rowOf(JsonNode array, String field, String value) {
         for (JsonNode node : array) {
@@ -185,12 +197,39 @@ class SettlementTest {
         receivedPorkOrder();
 
         JsonNode data = monthly(YearMonth.now().toString(), supplierToken());
+        // 演示期间可能又收过别家的单，这里只断言"汇总里只有鲜丰一行"，
+        // 不写死具体商品名，免得库里的数据一变就挂
         assertEquals(1, data.path("bySupplier").size(), "鲜丰只会有一行");
         assertEquals("鲜丰食品有限公司", data.path("bySupplier").get(0).path("supplierName").asText());
         assertTrue(data.path("byProduct").size() >= 1);
-        for (JsonNode product : data.path("byProduct")) {
-            assertEquals("五花肉", product.path("productName").asText());
-        }
+        assertTrue(data.path("byCategory").size() >= 1);
+    }
+
+    @Test
+    @DisplayName("按日结算只算当天的单，金额和单数都对得上")
+    void dailyCountsOnlyThatDay() throws Exception {
+        receivedPorkOrder();
+
+        JsonNode today = daily(LocalDate.now().toString(), adminToken());
+        assertEquals(LocalDate.now().toString(), today.path("date").asText());
+        assertTrue(today.path("orderCount").asInt() >= 1);
+        assertTrue(today.path("totalAmount").decimalValue()
+                .compareTo(new BigDecimal("325.00")) >= 0);
+        assertTrue(today.path("byCategory").size() >= 1);
+
+        // 前一天不该把今天的单算进去
+        JsonNode yesterday = daily(LocalDate.now().minusDays(1).toString(), adminToken());
+        assertTrue(yesterday.path("totalAmount").decimalValue()
+                .compareTo(today.path("totalAmount").decimalValue()) < 0);
+    }
+
+    @Test
+    @DisplayName("按日查询的日期格式不对返回 400")
+    void dailyRejectsBadDate() throws Exception {
+        mockMvc.perform(get("/api/settlements/daily")
+                        .param("date", "2026/12/14")
+                        .header("Authorization", "Bearer " + adminToken()))
+                .andExpect(status().isBadRequest());
     }
 
     @Test

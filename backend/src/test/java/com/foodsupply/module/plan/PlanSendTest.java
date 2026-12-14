@@ -5,6 +5,7 @@ import com.foodsupply.module.order.entity.PurchaseOrder;
 import com.foodsupply.module.order.entity.PurchaseOrderItem;
 import com.foodsupply.module.order.mapper.PurchaseOrderItemMapper;
 import com.foodsupply.module.order.mapper.PurchaseOrderMapper;
+import com.foodsupply.module.supplier.mapper.SupplierMapper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -44,10 +45,27 @@ class PlanSendTest {
     private ObjectMapper objectMapper;
 
     @Autowired
+    private SupplierMapper supplierMapper;
+
+    @Autowired
     private PurchaseOrderMapper orderMapper;
 
     @Autowired
     private PurchaseOrderItemMapper orderItemMapper;
+
+    /**
+     * 演示时可能把某家供货商停用，那会让发送全部 409。
+     * 每个用例开始前把状态拉回合作中，保证用例只验证自己的逻辑。
+     */
+    @org.junit.jupiter.api.BeforeEach
+    void resetSupplierStatus() {
+        supplierMapper.selectList(null).forEach(item -> {
+            if (!"ACTIVE".equals(item.getStatus())) {
+                item.setStatus("ACTIVE");
+                supplierMapper.updateById(item);
+            }
+        });
+    }
 
     private String tokenOf(String username, String password) throws Exception {
         String body = objectMapper.writeValueAsString(Map.of("username", username, "password", password));
@@ -91,6 +109,24 @@ class PlanSendTest {
                 .andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
         return objectMapper.readTree(response).path("data").asLong();
+    }
+
+    private void setSupplierStatus(long supplierId, String status) throws Exception {
+        mockMvc.perform(patch("/api/suppliers/" + supplierId + "/status")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"status\":\"" + status + "\"}")
+                        .header("Authorization", "Bearer " + adminToken()))
+                .andExpect(status().isOk());
+    }
+
+    /** 按名字查供货商 id，停用/恢复的用例要用 */
+    private long supplierIdOf(String name) throws Exception {
+        String response = mockMvc.perform(get("/api/suppliers")
+                        .param("keyword", name)
+                        .header("Authorization", "Bearer " + adminToken()))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
+        return objectMapper.readTree(response).path("data").path("records").get(0).path("id").asLong();
     }
 
     private List<PurchaseOrder> ordersOf(long planId) {
@@ -253,6 +289,38 @@ class PlanSendTest {
                         .header("Authorization", "Bearer " + buyerToken()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.orderCount").value(1));
+    }
+
+    @Test
+    @DisplayName("供货商停用后，含它商品的计划发不出去")
+    void disabledSupplierBlocksSend() throws Exception {
+        long planId = createCrossSupplierPlan();
+        long supplierId = supplierIdOf("鲜丰食品有限公司");
+
+        setSupplierStatus(supplierId, "DISABLED");
+        mockMvc.perform(post("/api/plans/" + planId + "/send")
+                        .header("Authorization", "Bearer " + buyerToken()))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.message",
+                        org.hamcrest.Matchers.containsString("已停用")));
+        setSupplierStatus(supplierId, "ACTIVE");
+    }
+
+    @Test
+    @DisplayName("建计划选商品时，停用供货商的商品查不到")
+    void disabledSupplierProductsHidden() throws Exception {
+        long supplierId = supplierIdOf("鲜丰食品有限公司");
+
+        setSupplierStatus(supplierId, "DISABLED");
+        mockMvc.perform(get("/api/products")
+                        .param("pageSize", "100")
+                        .param("onlyActiveSupplier", "true")
+                        .header("Authorization", "Bearer " + buyerToken()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.records[*].supplierName",
+                        org.hamcrest.Matchers.not(
+                                org.hamcrest.Matchers.hasItem("鲜丰食品有限公司"))));
+        setSupplierStatus(supplierId, "ACTIVE");
     }
 
     @Test

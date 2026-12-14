@@ -28,7 +28,7 @@
     </div>
 
     <el-table v-loading="loading" :data="rows" border stripe>
-      <el-table-column prop="orderNo" label="子单号" min-width="150" />
+      <el-table-column prop="orderNo" :label="orderLabel + '号'" min-width="150" />
       <el-table-column prop="planNo" label="所属计划" min-width="150" />
       <el-table-column prop="supplierName" label="供货商" min-width="140" />
       <el-table-column label="状态" width="110">
@@ -42,18 +42,20 @@
       <el-table-column label="创建时间" width="160">
         <template #default="{ row }">{{ formatTime(row.createdAt) }}</template>
       </el-table-column>
-      <el-table-column label="操作" width="190" align="center">
+      <el-table-column label="操作" width="230" align="center">
         <template #default="{ row }">
-          <el-button link type="primary" @click="openDetail(row)">详情</el-button>
-          <el-button
-            v-for="action in availableActions(row)"
-            :key="action.key"
-            link
-            :type="action.type || 'primary'"
-            @click="act(row, action.key)"
-          >
-            {{ action.label }}
-          </el-button>
+          <div class="action-row">
+            <el-button link type="primary" @click="openDetail(row)">详情</el-button>
+            <el-button
+              v-for="action in availableActions(row)"
+              :key="action.key"
+              link
+              :type="action.type || 'primary'"
+              @click="act(row, action.key)"
+            >
+              {{ action.label }}
+            </el-button>
+          </div>
         </template>
       </el-table-column>
     </el-table>
@@ -70,9 +72,9 @@
       />
     </div>
 
-    <el-drawer v-model="detailVisible" title="子单详情" size="540px">
+    <el-drawer v-model="detailVisible" :title="orderLabel + '详情'" size="540px">
       <el-descriptions :column="1" border>
-        <el-descriptions-item label="子单号">{{ detail.orderNo }}</el-descriptions-item>
+        <el-descriptions-item :label="orderLabel + '号'">{{ detail.orderNo }}</el-descriptions-item>
         <el-descriptions-item label="所属计划">{{ detail.planNo }}</el-descriptions-item>
         <el-descriptions-item label="供货商">{{ detail.supplierName }}</el-descriptions-item>
         <el-descriptions-item label="状态">
@@ -105,24 +107,66 @@
 </template>
 
 <script setup>
-import { onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref } from 'vue'
+import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import request from '../api/request'
 import { useAuthStore } from '../stores/auth'
 
+const router = useRouter()
 const auth = useAuthStore()
 
+// 同一张单，采购方视角叫"子单"，供货商视角叫"订单"
+const orderLabel = computed(() => (auth.roles.includes('SUPPLIER') ? '订单' : '子单'))
+
 /**
- * 每个动作能在哪些状态下点、要哪个权限码，都写在这里。
+ * 每个动作能在哪些状态下点、要哪个权限码、哪些角色看不到，都写在这里。
  * 后端还会再校验一次，前端这层只是别让用户点到必然失败的按钮。
  */
 const ACTIONS = {
-  confirm: { label: '接单', permission: 'order:confirm', statuses: ['PENDING_CONFIRM'] },
-  reject: { label: '驳回', permission: 'order:reject', statuses: ['PENDING_CONFIRM'], type: 'danger' },
-  deliver: { label: '送达', permission: 'order:deliver', statuses: ['CONFIRMED'] },
+  confirm: {
+    label: '接单',
+    permission: 'order:confirm',
+    statuses: ['PENDING_CONFIRM'],
+    hideRoles: ['ADMIN']
+  },
+  reject: {
+    label: '驳回',
+    permission: 'order:reject',
+    statuses: ['PENDING_CONFIRM'],
+    type: 'danger',
+    hideRoles: ['ADMIN', 'PURCHASER']
+  },
+  deliver: {
+    label: '送达',
+    permission: 'order:deliver',
+    statuses: ['CONFIRMED']
+  },
+  // 被拒收的单由供货商补交，状态回到已送达，采购方才能再收货
+  redeliver: {
+    label: '补交',
+    permission: 'order:deliver',
+    statuses: ['NOT_DELIVERED'],
+    hideRoles: ['ADMIN', 'PURCHASER'],
+    path: 'deliver'
+  },
   receive: { label: '收货', permission: 'order:receive', statuses: ['DELIVERED'] },
   notDelivered: { label: '未送达', permission: 'order:not-delivered', statuses: ['DELIVERED'], type: 'danger' },
-  cancel: { label: '取消', permission: 'order:cancel', statuses: ['PENDING_CONFIRM', 'CONFIRMED'], type: 'danger' }
+  // 驳回单由采购方处置：明细放回草稿计划，或者直接作废
+  reedit: {
+    label: '重新编辑',
+    permission: 'order:cancel',
+    statuses: ['REJECTED'],
+    hideRoles: ['SUPPLIER'],
+    path: 'reedit'
+  },
+  cancel: {
+    label: '取消',
+    permission: 'order:cancel',
+    statuses: ['PENDING_CONFIRM', 'CONFIRMED', 'REJECTED'],
+    type: 'danger',
+    hideRoles: ['SUPPLIER']
+  }
 }
 
 const STATUS_TEXT = {
@@ -206,7 +250,15 @@ async function openDetail(row) {
 
 function availableActions(row) {
   return Object.entries(ACTIONS)
-    .filter(([, cfg]) => cfg.statuses.includes(row.status) && auth.hasPermission(cfg.permission))
+    .filter(([, cfg]) => {
+      if (!cfg.statuses.includes(row.status)) {
+        return false
+      }
+      if (!auth.hasPermission(cfg.permission)) {
+        return false
+      }
+      return !(cfg.hideRoles || []).some((role) => auth.roles.includes(role))
+    })
     .map(([key, cfg]) => ({ key, ...cfg }))
 }
 
@@ -240,16 +292,22 @@ async function act(row, key) {
     return
   }
 
-  await submitAction(row, key, null)
+  const result = await submitAction(row, cfg.path || key, null)
+  if (key === 'reedit' && result) {
+    // 明细已经放回草稿，直接带去编辑页继续改
+    router.push(`/plans/${result}/edit`)
+  }
 }
 
 async function submitAction(row, path, body) {
   try {
-    await request.post(`/orders/${row.id}/${path}`, body)
+    const data = await request.post(`/orders/${row.id}/${path}`, body)
     ElMessage.success('操作成功')
     load()
+    return data
   } catch (e) {
     // 拦截器已提示
+    return null
   }
 }
 
@@ -279,5 +337,17 @@ onMounted(load)
 
 .detail-table {
   margin-top: 16px;
+}
+
+.action-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 2px 10px;
+}
+
+.action-row :deep(.el-button) {
+  margin-left: 0;
+  padding: 0;
 }
 </style>

@@ -18,7 +18,7 @@
 | role | `role:delete` | 删除角色 | ✓ | | |
 | role | `role:assign-permission` | 给角色配权限 | ✓ | | |
 | permission | `permission:list` | 查看权限字典 | ✓ | | |
-| supplier | `supplier:read` | 查看供货商 | ✓ | ✓ | ✓ |
+| supplier | `supplier:read` | 查看供货商 | ✓ | ✓ | |
 | supplier | `supplier:create` | 新增供货商 | ✓ | | |
 | supplier | `supplier:update` | 修改供货商 | ✓ | | |
 | supplier | `supplier:delete` | 删除供货商 | ✓ | | |

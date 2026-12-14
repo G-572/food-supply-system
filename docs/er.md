@@ -1,6 +1,6 @@
 # 数据模型
 
-11 张表，按职责分四组：权限、主数据、计划、订单。
+12 张表，按职责分四组：权限、主数据、计划、订单。
 
 ## 关系图
 
@@ -12,6 +12,7 @@ erDiagram
     sys_permission ||--o{ sys_role_permission : ""
 
     supplier ||--o{ product : ""
+    product_category ||--o{ product : "按分类名称关联"
     supplier ||--o{ sys_user : "供货商账号绑定"
     supplier ||--o{ purchase_order : ""
 
@@ -35,6 +36,7 @@ erDiagram
 | `sys_role_permission` | 角色权限 | 改这里等于改角色能力，权限每次请求实时查库，改完立即生效 |
 | `supplier` | 供货商 | `name` 唯一；停用（DISABLED）不影响历史单据 |
 | `product` | 商品 | 归属一家供货商；`(supplier_id, name)` 唯一，不同供货商可同名；`price` 由供货商维护 |
+| `product_category` | 商品分类字典 | 全局共用，`name` 唯一；商品表存分类名称，字典改名时同步刷商品表 |
 | `purchase_plan` | 采购计划 | `plan_no` 唯一，规则 `PP` + 日期 + 三位流水；`purchaser_id` 决定谁能看；状态只有 DRAFT / SENT |
 | `purchase_plan_item` | 计划明细 | 只存 `product_id` 和数量，名称价格展示时从商品表取 |
 | `purchase_order` | 子单 | 一张计划拆成 N 张，一张只对一家供货商；`supplier_id` 由商品反查，不收前端传值；`received_at` 是月结的归月依据 |

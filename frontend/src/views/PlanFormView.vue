@@ -117,7 +117,8 @@ function money(value) {
 
 async function loadProducts() {
   const data = await request.get('/products', {
-    params: { pageNum: 1, pageSize: 100, status: 'ON_SALE' }
+    // 停用供货商的商品不再出现在可选项里
+    params: { pageNum: 1, pageSize: 100, status: 'ON_SALE', onlyActiveSupplier: true }
   })
   products.value = data.records
 }

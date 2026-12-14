@@ -42,9 +42,10 @@ public class ProductController {
             @RequestParam(required = false) String keyword,
             @RequestParam(required = false) Long supplierId,
             @RequestParam(required = false) String category,
-            @RequestParam(required = false) String status) {
+            @RequestParam(required = false) String status,
+            @RequestParam(defaultValue = "false") boolean onlyActiveSupplier) {
         return Result.ok(productService.page(pageNum, pageSize, keyword, supplierId,
-                category, status, currentUser.supplierId()));
+                category, status, currentUser.supplierId(), onlyActiveSupplier));
     }
 
     @GetMapping("/{id}")

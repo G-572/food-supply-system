@@ -12,8 +12,11 @@ import java.util.List;
 @Data
 public class SettlementVO {
 
-    /** 统计月份，yyyy-MM */
+    /** 统计月份，yyyy-MM；按日查询时为空 */
     private String month;
+
+    /** 统计日期，yyyy-MM-dd；按月查询时为空 */
+    private String date;
 
     private Integer orderCount;
 

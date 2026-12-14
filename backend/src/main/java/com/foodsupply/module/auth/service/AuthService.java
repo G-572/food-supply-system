@@ -11,6 +11,8 @@ import com.foodsupply.module.rbac.entity.SysUser;
 import com.foodsupply.module.rbac.entity.SysUserRole;
 import com.foodsupply.module.rbac.mapper.SysRoleMapper;
 import com.foodsupply.module.rbac.mapper.SysUserMapper;
+import com.foodsupply.module.supplier.entity.Supplier;
+import com.foodsupply.module.supplier.mapper.SupplierMapper;
 import com.foodsupply.module.rbac.mapper.SysUserRoleMapper;
 import com.foodsupply.security.JwtProperties;
 import com.foodsupply.security.JwtTokenProvider;
@@ -35,6 +37,8 @@ public class AuthService {
     private static final String DEFAULT_ROLE_CODE = "SUPPLIER";
 
     private final SysUserMapper userMapper;
+
+    private final SupplierMapper supplierMapper;
     private final SysUserRoleMapper userRoleMapper;
     private final SysRoleMapper roleMapper;
     private final PasswordEncoder passwordEncoder;
@@ -82,6 +86,13 @@ public class AuthService {
         }
         if (!STATUS_ACTIVE.equals(user.getStatus())) {
             throw BizException.forbidden(statusHint(user.getStatus()));
+        }
+        // 账号本身是启用的，但它绑定的供货商被停用了，同样不让进
+        if (user.getSupplierId() != null) {
+            Supplier supplier = supplierMapper.selectById(user.getSupplierId());
+            if (supplier != null && !"ACTIVE".equals(supplier.getStatus())) {
+                throw BizException.forbidden("所属供货商已停用，请联系管理员");
+            }
         }
 
         String token = tokenProvider.generate(user.getId(), user.getUsername(), user.getTokenVersion());

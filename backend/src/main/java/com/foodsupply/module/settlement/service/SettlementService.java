@@ -11,6 +11,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.YearMonth;
 import java.time.format.DateTimeParseException;
@@ -34,13 +35,34 @@ public class SettlementService {
         LocalDateTime start = target.atDay(1).atStartOfDay();
         LocalDateTime end = start.plusMonths(1);
 
-        Long scope = resolveScope(supplierId, currentSupplierId, admin);
+        SettlementVO vo = summarize(start, end, resolveScope(supplierId, currentSupplierId, admin));
+        vo.setMonth(target.toString());
+        log.debug("月结统计: month={}, 单数={}, 金额={}", vo.getMonth(), vo.getOrderCount(), vo.getTotalAmount());
+        return vo;
+    }
 
+    /**
+     * 按天结算。口径和按月一致，只是区间缩成 [当天 00:00, 次日 00:00)。
+     * 不传日期就按今天。
+     */
+    public SettlementVO daily(String date, Long supplierId,
+                              Long currentSupplierId, boolean admin) {
+        LocalDate target = parseDate(date);
+        LocalDateTime start = target.atStartOfDay();
+        LocalDateTime end = start.plusDays(1);
+
+        SettlementVO vo = summarize(start, end, resolveScope(supplierId, currentSupplierId, admin));
+        vo.setDate(target.toString());
+        log.debug("按日结算: date={}, 单数={}, 金额={}", vo.getDate(), vo.getOrderCount(), vo.getTotalAmount());
+        return vo;
+    }
+
+    /** 两种粒度共用的汇总逻辑，区间由调用方给定 */
+    private SettlementVO summarize(LocalDateTime start, LocalDateTime end, Long scope) {
         List<SupplierSettlementVO> bySupplier = settlementMapper.summarizeBySupplier(start, end, scope);
         List<ProductSettlementVO> byProduct = settlementMapper.summarizeByProduct(start, end, scope);
 
         SettlementVO vo = new SettlementVO();
-        vo.setMonth(target.toString());
         vo.setBySupplier(bySupplier);
         vo.setByProduct(byProduct);
         vo.setDaily(settlementMapper.summarizeByDay(start, end, scope));
@@ -52,9 +74,6 @@ public class SettlementService {
                 .map(SupplierSettlementVO::getTotalAmount)
                 .filter(java.util.Objects::nonNull)
                 .reduce(BigDecimal.ZERO, BigDecimal::add));
-
-        log.debug("月结统计: month={}, scope={}, 单数={}, 金额={}",
-                vo.getMonth(), scope, vo.getOrderCount(), vo.getTotalAmount());
         return vo;
     }
 
@@ -67,6 +86,18 @@ public class SettlementService {
             return currentSupplierId;
         }
         return admin ? supplierId : null;
+    }
+
+    /** 不传就按今天，传了必须是 yyyy-MM-dd */
+    private LocalDate parseDate(String date) {
+        if (!StringUtils.hasText(date)) {
+            return LocalDate.now();
+        }
+        try {
+            return LocalDate.parse(date.trim());
+        } catch (DateTimeParseException e) {
+            throw BizException.badRequest("日期格式应为 yyyy-MM-dd，例如 2026-12-14");
+        }
     }
 
     /** 不传就按当月，传了必须是 yyyy-MM */

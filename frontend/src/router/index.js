@@ -53,7 +53,7 @@ const routes = [
         path: 'settlements',
         name: 'settlements',
         component: () => import('../views/SettlementView.vue'),
-        meta: { title: '月结', permission: 'settlement:view' }
+        meta: { title: '结算', permission: 'settlement:view' }
       },
       {
         path: 'products',

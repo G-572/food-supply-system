@@ -31,6 +31,8 @@ public class ProductService {
     private static final String STATUS_ON_SALE = "ON_SALE";
 
     private final ProductMapper productMapper;
+    private static final String SUPPLIER_ACTIVE = "ACTIVE";
+
     private final SupplierMapper supplierMapper;
 
     /**
@@ -39,6 +41,16 @@ public class ProductService {
      */
     public PageResult<ProductVO> page(int pageNum, int pageSize, String keyword, Long supplierId,
                                       String category, String status, Long currentSupplierId) {
+        return page(pageNum, pageSize, keyword, supplierId, category, status, currentSupplierId, false);
+    }
+
+    /**
+     * onlyActiveSupplier 给建计划选商品用：供货商停用后，
+     * 它的商品不该再出现在可选的清单里。
+     */
+    public PageResult<ProductVO> page(int pageNum, int pageSize, String keyword, Long supplierId,
+                                      String category, String status, Long currentSupplierId,
+                                      boolean onlyActiveSupplier) {
         int current = Math.max(pageNum, 1);
         int size = Math.min(Math.max(pageSize, 1), MAX_PAGE_SIZE);
         Long scopedSupplierId = currentSupplierId != null ? currentSupplierId : supplierId;
@@ -50,6 +62,17 @@ public class ProductService {
                 .like(StringUtils.hasText(keyword), Product::getName, keyword)
                 .orderByAsc(Product::getSupplierId)
                 .orderByAsc(Product::getId);
+
+        if (onlyActiveSupplier) {
+            List<Long> activeIds = supplierMapper.selectList(Wrappers.<Supplier>lambdaQuery()
+                            .select(Supplier::getId)
+                            .eq(Supplier::getStatus, SUPPLIER_ACTIVE))
+                    .stream().map(Supplier::getId).toList();
+            if (activeIds.isEmpty()) {
+                return new PageResult<>(0, current, size, List.of());
+            }
+            wrapper.in(Product::getSupplierId, activeIds);
+        }
 
         Page<Product> page = productMapper.selectPage(new Page<>(current, size), wrapper);
         return new PageResult<>(page.getTotal(), page.getCurrent(), page.getSize(), toVOList(page.getRecords()));

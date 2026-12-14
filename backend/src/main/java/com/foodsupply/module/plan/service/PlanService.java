@@ -120,6 +120,20 @@ public class PlanService {
             grouped.computeIfAbsent(supplierId, k -> new ArrayList<>()).add(item);
         }
 
+        // 停用的供货商不该再收到单，先卡住，让采购员把商品挪走
+        Map<Long, Supplier> suppliers = supplierMapper.selectBatchIds(grouped.keySet()).stream()
+                .collect(Collectors.toMap(Supplier::getId, Function.identity()));
+        List<String> disabled = grouped.keySet().stream()
+                .map(suppliers::get)
+                .filter(java.util.Objects::nonNull)
+                .filter(item -> !"ACTIVE".equals(item.getStatus()))
+                .map(Supplier::getName)
+                .toList();
+        if (!disabled.isEmpty()) {
+            throw BizException.conflict("供货商「" + String.join("、", disabled)
+                    + "」已停用，请先移除相关商品再发送");
+        }
+
         String date = LocalDate.now().format(DateTimeFormatter.BASIC_ISO_DATE);
         int seq = lastOrderSeq(date);
         BigDecimal total = BigDecimal.ZERO;

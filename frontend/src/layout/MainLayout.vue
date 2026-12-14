@@ -46,7 +46,7 @@ const menus = [
   { path: '/plans', title: '采购计划', permission: 'plan:read' },
   // 同一张单，采购方视角叫"子单"，供货商视角叫"订单"
   { path: '/orders', title: '子单', supplierTitle: '订单', permission: 'order:read' },
-  { path: '/settlements', title: '月结', permission: 'settlement:view' },
+  { path: '/settlements', title: '结算', permission: 'settlement:view' },
   { path: '/products', title: '商品', permission: 'product:read' },
   { path: '/suppliers', title: '供货商', permission: 'supplier:read' },
   { path: '/users', title: '用户管理', permission: 'user:list' },

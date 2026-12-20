@@ -62,7 +62,7 @@
 
 | 要求 | 实现 | 验证 | 状态 |
 | --- | --- | --- | --- |
-| ≥30 次提交 | 57 条（含 5 个 PR 的合并提交） | `git rev-list --count main` | ✅ |
+| ≥30 次提交 | 60 条（54 条普通提交 + 6 个合并提交，其中 5 个 PR 合并） | `git rev-list --count main` | ✅ |
 | 提交跨 ≥3 周 | W47–W50 共 4 个自然周（11-24 至 12-14） | `git log` 按周统计 | ✅ |
 | 最后 48 小时 ≤50% | 提交分散在两周多，最后两天占比很低 | 按时间统计 | ✅ |
 | 使用功能分支 | `feature/settlement`、`fix/test-gaps`、`feature/frontend-scaffold`、`fix/receive-idempotent`，均走 PR 合并 | `git branch -a`、PR 列表 | ✅ |

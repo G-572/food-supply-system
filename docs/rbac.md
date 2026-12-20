@@ -41,7 +41,7 @@
 | order | `order:cancel` | 强制取消子单 | ✓ | ✓ | |
 | settlement | `settlement:view` | 查看月结累计金额 | ✓ | ✓ | ✓ |
 
-统计：ADMIN 34 条，PURCHASER 13 条，SUPPLIER 9 条。
+统计：ADMIN 34 条，PURCHASER 13 条，SUPPLIER 8 条。
 
 ## 权限码只管「能不能调」
 

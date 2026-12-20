@@ -14,6 +14,7 @@ DROP TABLE IF EXISTS purchase_order;
 DROP TABLE IF EXISTS purchase_plan_item;
 DROP TABLE IF EXISTS purchase_plan;
 DROP TABLE IF EXISTS product;
+DROP TABLE IF EXISTS product_category;
 DROP TABLE IF EXISTS sys_role_permission;
 DROP TABLE IF EXISTS sys_user_role;
 DROP TABLE IF EXISTS sys_user;

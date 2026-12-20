@@ -61,11 +61,11 @@ mysql -uroot -p food_supply < db/data.sql
 
 ### 2. 配置后端参数
 
-数据库密码和 JWT 密钥放在 `application-local.yml` 里，这个文件不进仓库。复制一份模板出来：
+数据库密码和 JWT 密钥放在 `application-local.yml` 里，这个文件不进仓库。复制一份模板出来（Windows 在 cmd 或 PowerShell 里用 `copy`，macOS 或 Git Bash 用 `cp`）：
 
 ```bash
 cd backend/src/main/resources
-cp application-local.yml.example application-local.yml
+copy application-local.yml.example application-local.yml
 ```
 
 然后改 `spring.datasource.password` 和 `app.jwt.secret` 两项，secret 至少 32 字节。

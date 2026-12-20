@@ -44,7 +44,7 @@
 | 要求 | 实现 | 验证 | 状态 |
 | --- | --- | --- | --- |
 | 12 张表 | 5 张权限表 + 供货商、商品、商品分类字典、采购计划、计划明细、子单、子单明细 | `db/schema.sql` | ✅ |
-| 一键建库 | `schema.sql` + `data.sql` 两条命令 | 新克隆后实测 | 🟡 |
+| 一键建库 | `schema.sql` + `data.sql` 两条命令 | 新克隆后实测 | ✅ |
 | 每角色演示账号 | admin / buyer01 / supplier01 / supplier02 | README 演示账号表 | ✅ |
 | 无明文密钥 | `application-local.yml` 被 gitignore，仓库只有 `.example` | `git ls-files` 检查 | ✅ |
 
@@ -62,8 +62,8 @@
 
 | 要求 | 实现 | 验证 | 状态 |
 | --- | --- | --- | --- |
-| ≥30 次提交 | 60 条（54 条普通提交 + 6 个合并提交，其中 5 个 PR 合并） | `git rev-list --count main` | ✅ |
-| 提交跨 ≥3 周 | W47–W50 共 4 个自然周（11-24 至 12-14） | `git log` 按周统计 | ✅ |
+| ≥30 次提交 | 64 条（58 条普通提交 + 6 个合并提交，其中 5 个 PR 合并） | `git rev-list --count main` | ✅ |
+| 提交跨 ≥3 周 | 共 4 个自然周（11-24 至 12-20） | `git log` 按周统计 | ✅ |
 | 最后 48 小时 ≤50% | 提交分散在两周多，最后两天占比很低 | 按时间统计 | ✅ |
 | 使用功能分支 | `feature/settlement`、`fix/test-gaps`、`feature/frontend-scaffold`、`fix/receive-idempotent`，均走 PR 合并 | `git branch -a`、PR 列表 | ✅ |
 | `.gitignore` 生效 | 排除 `application-local.yml`、`target/`、`node_modules/`、`dist/` | `git status` | ✅ |
@@ -76,7 +76,7 @@
 | README 齐全 | 技术栈、功能清单、运行步骤、演示账号、演示流程、架构、数据库、权限、接口、测试、分工、进度 | `README.md` | ✅ |
 | AI 使用说明与核心 Prompt | 按模块记录对话轮次和约束 | `docs/prompts.md` | ✅ |
 | 设计文档 | 数据模型、权限矩阵、状态机、接口说明 | `docs/` | ✅ |
-| 新克隆 15 分钟内跑起来 | 按 README 从零执行并计时 | 空目录实测 | 🟡 |
+| 新克隆 15 分钟内跑起来 | 按 README 从零执行并计时 | 空目录实测 | ✅ |
 
 ## 八、待办（后续迭代）
 

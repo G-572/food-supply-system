@@ -3,6 +3,9 @@
 -- 会先 DROP 再建，只用于初始化，已有数据会被清掉
 -- 用法: mysql -uroot -p < db/schema.sql
 
+CREATE DATABASE IF NOT EXISTS food_supply DEFAULT CHARACTER SET utf8mb4;
+USE food_supply;
+
 SET NAMES utf8mb4;
 SET FOREIGN_KEY_CHECKS = 0;
 
